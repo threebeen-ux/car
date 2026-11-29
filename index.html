@@ -190,6 +190,11 @@ details.more summary{cursor:pointer;font-weight:600;font-size:.88rem;color:var(-
 .stoprow{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:.85rem;background:var(--bg)}
 .stoprow .t{color:var(--muted);white-space:nowrap}
 .stoprow .p{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.alerts{display:flex;flex-direction:column;gap:8px}
+.alert{display:flex;align-items:center;gap:8px;flex-wrap:wrap;border-radius:10px;padding:10px 12px;border:1px solid;font-size:.9rem}
+.alert .t{flex:1;min-width:180px}
+.alert.office{background:#E6F2F0;border-color:#0E6B62;color:#0b3d38}
+.alert.miss{background:#FFF7ED;border-color:#c2410c;color:#7c2d12}
 .carcard .stops{font-size:.78rem;color:#c2410c;font-weight:600}
 .stopgeo{font-size:.9rem;padding:10px 12px;border-radius:8px;background:var(--bg);border:1px solid var(--line)}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
@@ -217,6 +222,7 @@ details.more summary{cursor:pointer;font-weight:600;font-size:.88rem;color:var(-
 
   <!-- BOARD -->
   <section id="pane-board" style="display:flex;flex-direction:column;gap:18px">
+    <div class="alerts" id="alerts" hidden></div>
     <div>
       <h2 style="margin-bottom:8px">지금 차량 상태</h2>
       <div class="now" id="nowStrip"><div class="empty" style="grid-column:1/-1">차량 목록을 불러오는 중…</div></div>
@@ -457,7 +463,7 @@ function getPos(){return new Promise((res,rej)=>{
 function geoErr(e){return e.message==='nogeo'?'이 주소에서는 위치를 쓸 수 없습니다. 앱 주소로 열어 주세요.':e.message==='denied'?'위치 권한이 꺼져 있습니다. 브라우저 설정에서 위치를 허용해 주세요.':'위치를 찾지 못했습니다. 잠시 뒤 다시 눌러 주세요.'}
 async function refresh(){
   try{const d=await api('boot');cars=d.cars;bookings=d.bookings;officeSet=!!d.officeSet;maint=d.maint;stops=d.stops||[];metaNames=d.drivers;ready=true;$('#dbBanner').hidden=true;
-    renderAll(); if(!$('#pane-maint').hidden)renderMaint(); if(!$('#pane-cars').hidden)renderCarsEdit();
+    renderAll(); if(!$('#pane-maint').hidden)renderMaint(); if(!$('#pane-cars').hidden)renderCarsEdit(); maybeCheckOffice();
     // 불러오기 전에 입력 창을 먼저 열었으면 차량 목록을 이제 채움
     [['#eCar','#enOv'],['#sCar','#stOv'],['#mCar','#mtOv']].forEach(([id,ov])=>{const sel=$(id);if(sel&&!$(ov).hidden&&!sel.options.length&&cars.length){
       carOptions(sel);sel.value=id==='#sCar'?guessCar():(ls.get('lastCar')||cars[0].id);sel.dispatchEvent(new Event('change'))}});}
@@ -601,7 +607,7 @@ function renderDay(){
     :'<div class="empty">'+(ready?'이날은 예약이 없습니다. 모든 차량을 쓸 수 있습니다.':'불러오는 중…')+'</div>';
   $$('#dayList .bk').forEach(b=>b.onclick=()=>openDetail(b.dataset.id));
 }
-function renderAll(){renderNow();renderTimeline();
+function renderAll(){renderNow();renderTimeline();renderAlerts();
   const names=[...new Set([...metaNames,...bookings.map(b=>b.driver).filter(Boolean)])];
   $('#driverList').innerHTML=names.map(n=>`<option value="${esc(n)}">`).join('');
   $('#shopList').innerHTML=[...new Set(maint.map(m=>m.shop).filter(Boolean))].map(x=>`<option value="${esc(x)}">`).join('');
@@ -830,6 +836,25 @@ function openEntry(kind,row,booking,preCar){
   $('#enDel').hidden=!row; setKmHint(); if(kind==='trip')renderLegs(); calcDist();
   if(kind==='trip'&&!row&&!IN_GAS)locateLeg(legs.length-1,false);
   setTimeout(()=>{const f=kind==='trip'?$('#eLegs [data-k='+(row?'km2':'to')+']'):$('#eFuelL2');if(f)f.focus()},60);
+}
+/* ---------- 알림: 사무실 도착하면 한 번에 복귀 / 입력 안 한 운행 ---------- */
+let officeHere=false,lastOfficeChk=0;
+function myOutCars(){const me=ls.get('me')||'';if(!me)return[];
+  return cars.filter(c=>(carOut(c)&&c.lastDriver===me)||stopsOf(c.id).some(x=>x.driver===me)||bookings.some(b=>b.carId===c.id&&b.driver===me&&b.status==='운행중'))}
+function missingTrips(){const me=ls.get('me')||'';if(!me)return[];const nk=nowKey(),cut=addDays(todayStr(),-7);
+  return bookings.filter(b=>b.driver===me&&b.end<=nk&&b.status==='예약'&&b.end.slice(0,10)>=cut&&b.km2==null)}
+function maybeCheckOffice(){if(IN_GAS||!officeSet||Date.now()-lastOfficeChk<300000||!myOutCars().length)return;lastOfficeChk=Date.now();
+  getPos().then(p=>api('reverseGeo',p.lat,p.lng)).then(g=>{officeHere=!!(g&&g.office);renderAlerts()}).catch(()=>{})}
+function renderAlerts(){const el=$('#alerts');if(!el)return;const me=ls.get('me')||'';let h='';const out=myOutCars();
+  if(officeHere)out.forEach(c=>{h+=`<div class="alert office"><span class="t"><b>\u{1F3E2} 사무실 도착</b> · ${esc(carName(c.id))} — 마지막 km만 넣으면 복귀 처리됩니다</span><button class="btn small primary" data-back="${esc(c.id)}">복귀 입력</button></div>`});
+  missingTrips().forEach(b=>{h+=`<div class="alert miss"><span class="t"><b>운행 기록 빠짐</b> · ${esc(fmtShort(b.start.slice(0,10)))} ${esc(carName(b.carId))} 예약 (${esc(range(b))})</span><button class="btn small" data-miss="${esc(b.id)}">입력</button><button class="btn small" data-nouse="${esc(b.id)}">안 탔음</button></div>`});
+  const old={};(stops||[]).filter(x=>x.driver===me&&String(x.at).slice(0,10)<todayStr()).forEach(x=>{old[x.carId]=(old[x.carId]||0)+1});
+  Object.keys(old).forEach(cid=>{if(officeHere&&out.some(c=>c.id===cid))return;h+=`<div class="alert miss"><span class="t"><b>마무리 안 된 운행</b> · ${esc(carName(cid))} 현장 ${old[cid]}곳 찍힘, 주행 입력 전</span><button class="btn small" data-back="${esc(cid)}">입력</button></div>`});
+  el.innerHTML=h;el.hidden=!h;
+  $$('#alerts [data-back]').forEach(b=>b.onclick=()=>{const cid=b.dataset.back,nk=nowKey();const bk=bookings.find(x=>x.carId===cid&&x.driver===me&&x.status!=='반납'&&x.start<=nk&&(x.status==='운행중'||x.end>addDays(todayStr(),-1)));openEntry('trip',null,bk||null,cid)});
+  $$('#alerts [data-miss]').forEach(b=>b.onclick=()=>{const bk=bookings.find(x=>x.id===b.dataset.miss);if(bk)openEntry('trip',null,bk)});
+  $$('#alerts [data-nouse]').forEach(b=>b.onclick=async()=>{if(b.dataset.armed!=='1'){b.dataset.armed='1';b.textContent='예약 취소할까요? (한 번 더)';return}
+    b.disabled=true;try{await api('deleteBooking',b.dataset.nouse);toast('안 쓴 예약을 지웠습니다');refresh()}catch(e){toast('지우지 못했습니다: '+errMsg(e));b.disabled=false}});
 }
 $('#tripBtn').onclick=()=>openEntry('trip');
 /* ---------- 현장 도착 찍기 ---------- */

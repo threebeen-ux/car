@@ -422,7 +422,7 @@ const ls={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k
 
 /* ---------- 서버 호출 ---------- */
 /* 앱 주소(GitHub Pages 등)로 열었을 때 데이터를 주고받을 구글 웹앱 주소. 접속 코드는 파일에 넣지 않고 처음 열 때 입력받아 휴대폰에만 저장합니다. */
-const API_URL='https://script.google.com/macros/s/AKfycbwevd1THf90rJBPbS5vXch749wGYoCFcM2Mrq3ckt9gO1i0u85_x2rxeUtO64c_wzk/exec';
+const API_URL='https:\/\/script.google.com/macros/s/AKfycbwevd1THf90rJBPbS5vXch749wGYoCFcM2Mrq3ckt9gO1i0u85_x2rxeUtO64c_wzk/exec';
 const IN_GAS=!!(window.google&&google.script&&google.script.run);
 function api(fn,...args){
   if(IN_GAS)return new Promise((res,rej)=>google.script.run.withSuccessHandler(res).withFailureHandler(rej)[fn](...args));
@@ -522,7 +522,7 @@ function renderNow(){
     else{pill='<span class="pill free">사용가능</span>';
       sub=overdue?`${esc(overdue.driver)} 예약 운행기록 입력 전`:next?`다음: ${next.start.slice(0,10)===todayStr()?'오늘 ':fmtShort(next.start.slice(0,10))+' '}${esc(next.start.slice(11))} ${esc(next.driver)}`:'예정된 예약 없음'}
     const os=oilStatus(c), oilTag=os.state==='over'?'<span class="pill busy">오일 교환 필요</span>':os.state==='due'?'<span class="pill due">오일 교환 임박</span>':'';
-    return `<button class="carcard" data-car="${esc(c.id)}"><div class="row1"><span class="name"><span class="dot" style="background:${carColor(c)}"></span>${esc(carName(c.id))}</span>${pill}</div><span style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><span class="plate">${esc(c.plate)}</span>${oilTag}</span><div class="sub">${sub}</div>${(()=>{const n=stopsOf(c.id).length;return n?`<div class="stops">📍 현장 ${n}곳 찍힘 · 주행 입력 때 불러옴</div>`:''})()}</button>`}).join('');
+    return `<button class="carcard" data-car="${esc(c.id)}"><div class="row1"><span class="name"><span class="dot" style="background:${carColor(c)}"></span>${esc(carName(c.id))}</span>${pill}</div><span style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><span class="plate">${esc(c.plate)}</span>${oilTag}</span><div class="sub">${sub}</div>${(()=>{const n=stopsOf(c.id).length;return n?`<div class="stops">\u{1F4CD} 현장 ${n}곳 찍힘 · 주행 입력 때 불러옴</div>`:''})()}</button>`}).join('');
   $$('#nowStrip .carcard').forEach(b=>b.onclick=()=>{
     const c=b.dataset.car, nk=nowKey();
     const cur=bookings.find(x=>x.carId===c&&x.start<=nk&&nk<x.end&&x.status!=='반납')||bookings.find(x=>x.carId===c&&x.end<=nk&&x.status!=='반납'&&x.end.slice(0,10)>=addDays(todayStr(),-3));
@@ -756,10 +756,10 @@ let legs=[], entryBooking=null;
 function legsFromDom(){$$('#eLegs .leg').forEach((el,i)=>{const L=legs[i]||(legs[i]={});el.querySelectorAll('[data-k]').forEach(inp=>L[inp.dataset.k]=inp.value)})}
 function geoHtml(L,i){
   const st=L._geo||'';
-  let s=`<button type="button" class="btn" data-locate="${i}">📍 지금 위치로 채우기</button>`;
+  let s=`<button type="button" class="btn" data-locate="${i}">\u{1F4CD} 지금 위치로 채우기</button>`;
   if(st==='busy')s+='<span>위치 찾는 중…</span>';
   else if(st&&st.err)s+=`<span>${esc(st.err)}</span>`;
-  else if(st){s+=`<span class="ok">📍 ${esc(st.office?'사무실 (반경 안)':st.area||'')}</span>`;
+  else if(st){s+=`<span class="ok">\u{1F4CD} ${esc(st.office?'사무실 (반경 안)':st.area||'')}</span>`;
     if(st.sites&&st.sites.length)s+='<span>근처에서 전에 간 곳:</span>'+st.sites.map(n=>`<button type="button" class="chip" data-site="${i}" data-name="${esc(n)}">${esc(n)}</button>`).join('');}
   return s;
 }
@@ -849,9 +849,9 @@ async function openStop(){
   if(!cars.length)toast('차량 목록을 불러오는 중입니다. 잠시만 기다려 주세요');
   closeOv();openOv('#stOv');carOptions($('#sCar'));$('#sCar').value=guessCar();
   $('#sDriver').value=ls.get('me')||'';$('#sDest').value='';$('#sPurpose').value='';$('#sKm').value='';stPos=null;renderStPending();
-  const g=$('#stGeo');g.textContent='📍 위치 찾는 중…';
+  const g=$('#stGeo');g.textContent='\u{1F4CD} 위치 찾는 중…';
   try{const p=await getPos();stPos={lat:p.lat,lng:p.lng};const r=await api('reverseGeo',p.lat,p.lng);stPos.to=r.office?'사무실':(r.area||'');
-    g.innerHTML=`<b>📍 ${esc(r.office?'사무실 (반경 안)':r.area||'위치 확인됨')}</b>${r.address?'<div class="hint">'+esc(r.address)+'</div>':''}`+(r.sites&&r.sites.length?'<div class="geo" style="margin-top:6px"><span>근처에서 전에 간 곳:</span>'+r.sites.map(n=>`<button type="button" class="chip" data-sn="${esc(n)}">${esc(n)}</button>`).join('')+'</div>':'');
+    g.innerHTML=`<b>\u{1F4CD} ${esc(r.office?'사무실 (반경 안)':r.area||'위치 확인됨')}</b>${r.address?'<div class="hint">'+esc(r.address)+'</div>':''}`+(r.sites&&r.sites.length?'<div class="geo" style="margin-top:6px"><span>근처에서 전에 간 곳:</span>'+r.sites.map(n=>`<button type="button" class="chip" data-sn="${esc(n)}">${esc(n)}</button>`).join('')+'</div>':'');
     $$('#stGeo [data-sn]').forEach(b=>b.onclick=()=>{$('#sDest').value=b.dataset.sn});
     if(r.office)g.innerHTML+='<div class="hint" style="margin-top:6px">사무실입니다. 복귀했으면 ‘주행 입력’에서 마무리하세요.</div>';
   }catch(e){g.textContent=geoErr(e)+' 행선지만 적어서 저장해도 됩니다.'}
@@ -875,7 +875,7 @@ function loadStopLegs(){const list=stopsOf($('#eCar').value);entryStops=list.map
   if(!list.length){if(legs.length&&legs[0]._stop)legs=[{}];$('#enStops').hidden=true;return}
   legs=list.map(x=>({to:x.to||'',dest:x.dest||'',purpose:x.purpose||'',km2:x.km??'',lat:x.lat,lng:x.lng,_stop:1})).concat([{}]);
   if(list[0].at)$('#eDate').value=list[0].at.slice(0,10);
-  $('#enStops').hidden=false;$('#enStops').textContent='📍 현장에서 찍은 '+list.length+'곳을 순서대로 불러왔습니다. 중간 km는 몰라도 비워 두면 됩니다. 마지막 칸이 지금 위치입니다.'}
+  $('#enStops').hidden=false;$('#enStops').textContent='\u{1F4CD} 현장에서 찍은 '+list.length+'곳을 순서대로 불러왔습니다. 중간 km는 몰라도 비워 두면 됩니다. 마지막 칸이 지금 위치입니다.'}
 function defaultFrom(c,booking){if(carOut(c))return c.lastTo;return (booking&&booking.from)||'사무실'}
 $('#eCar').onchange=()=>{const c=carById($('#eCar').value);setKmHint();if(!entryEdit&&entryKind==='trip'){$('#eKm1').value=c&&c.lastKm!=null?c.lastKm:'';$('#eFrom').value=defaultFrom(c,entryBooking);loadStopLegs();renderLegs();calcDist();if(!IN_GAS)locateLeg(legs.length-1,false)}};
 $('#eKm1').addEventListener('input',calcDist);
@@ -1004,14 +1004,14 @@ if(!IN_GAS){[['manifest','manifest.json'],['apple-touch-icon','icon-192.png'],['
   const m=document.createElement('meta');m.name='theme-color';m.content='#0E6B62';document.head.appendChild(m);
   const a=document.createElement('meta');a.name='apple-mobile-web-app-capable';a.content='yes';document.head.appendChild(a);}
 /* 예전 주소(구글 웹앱)로 들어온 경우: 위치가 되는 앱 주소로 안내 */
-if(IN_GAS){const d=document.createElement('a');d.href='https://threebeen-ux.github.io/car/';d.target='_top';
+if(IN_GAS){const d=document.createElement('a');d.href='https:\/\/threebeen-ux.github.io/car/';d.target='_top';
   d.style.cssText='display:block;background:#c2410c;color:#fff;text-align:center;padding:12px;font-weight:700;text-decoration:none';
-  d.textContent='📍 위치 자동입력이 되는 새 앱으로 열기 (여기를 누르세요)';document.body.prepend(d)}
+  d.textContent='\u{1F4CD} 위치 자동입력이 되는 새 앱으로 열기 (여기를 누르세요)';document.body.prepend(d)}
 /* ---------- 설치 도우미: 카톡에서 열면 기본 브라우저로 넘기고, 설치 안 된 폰에는 설치 버튼을 띄움 ---------- */
 (function(){
   if(IN_GAS)return;
   const ua=navigator.userAgent||'';
-  if(/KAKAOTALK/i.test(ua)){location.href='kakaotalk://web/openExternal?url='+encodeURIComponent(location.href);return}
+  if(/KAKAOTALK/i.test(ua)){location.href='kakaotalk:\/\/web/openExternal?url='+encodeURIComponent(location.href);return}
   const standalone=(window.matchMedia&&matchMedia('(display-mode: standalone)').matches)||navigator.standalone===true;
   if(standalone)return;
   if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
@@ -1025,12 +1025,12 @@ if(IN_GAS){const d=document.createElement('a');d.href='https://threebeen-ux.gith
   document.body.appendChild(bar);
   let deferred=null;
   window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferred=e;
-    show('<b>📲 앱으로 설치하기</b><br>홈 화면에 아이콘이 생겨 바로 열 수 있습니다.',true);
+    show('<b>\u{1F4F2} 앱으로 설치하기</b><br>홈 화면에 아이콘이 생겨 바로 열 수 있습니다.',true);
     bar.querySelector('#instGo').onclick=async()=>{bar.style.display='none';deferred.prompt();try{await deferred.userChoice}catch(_){}deferred=null}});
   window.addEventListener('appinstalled',()=>{bar.remove()});
   const ios=/iPhone|iPad|iPod/i.test(ua);
-  if(ios){setTimeout(()=>show('<b>📲 홈 화면에 추가하기</b><br>아래 <b>공유(□↑)</b> 또는 <b>···→공유</b> → <b>홈 화면에 추가</b>'),1500)}
-  else setTimeout(()=>{if(!deferred&&bar.style.display==='none')show('<b>📲 홈 화면에 추가하기</b><br>브라우저 메뉴(⋮ 또는 ≡) → <b>홈 화면에 추가</b> / <b>앱 설치</b>')},6000);
+  if(ios){setTimeout(()=>show('<b>\u{1F4F2} 홈 화면에 추가하기</b><br>아래 <b>공유(□↑)</b> 또는 <b>···→공유</b> → <b>홈 화면에 추가</b>'),1500)}
+  else setTimeout(()=>{if(!deferred&&bar.style.display==='none')show('<b>\u{1F4F2} 홈 화면에 추가하기</b><br>브라우저 메뉴(⋮ 또는 ≡) → <b>홈 화면에 추가</b> / <b>앱 설치</b>')},6000);
 })();
 renderAll();
 const startTab=ls.get('tab'); if(startTab&&startTab!=='board')showTab(startTab);

@@ -422,7 +422,7 @@ const ls={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k
 
 /* ---------- 서버 호출 ---------- */
 /* 앱 주소(GitHub Pages 등)로 열었을 때 데이터를 주고받을 구글 웹앱 주소. 접속 코드는 파일에 넣지 않고 처음 열 때 입력받아 휴대폰에만 저장합니다. */
-const API_URL='https://script.google.com/macros/s/AKfycbxzJSCEeL8Nr0JIa2MSV22qbZTWOXuAlkR5A1pYyYY4J0V7L7FQzAZPpk6tA7W8__C9/exec';
+const API_URL='https://script.google.com/macros/s/AKfycbwevd1THf90rJBPbS5vXch749wGYoCFcM2Mrq3ckt9gO1i0u85_x2rxeUtO64c_wzk/exec';
 const IN_GAS=!!(window.google&&google.script&&google.script.run);
 function api(fn,...args){
   if(IN_GAS)return new Promise((res,rej)=>google.script.run.withSuccessHandler(res).withFailureHandler(rej)[fn](...args));
@@ -1003,6 +1003,35 @@ $('#ncAdd').onclick=async()=>{const name=$('#ncName').value.trim();if(!name){toa
 if(!IN_GAS){[['manifest','manifest.json'],['apple-touch-icon','icon-192.png'],['icon','icon-192.png']].forEach(([r,u])=>{const l=document.createElement('link');l.rel=r;l.href=u;document.head.appendChild(l)});
   const m=document.createElement('meta');m.name='theme-color';m.content='#0E6B62';document.head.appendChild(m);
   const a=document.createElement('meta');a.name='apple-mobile-web-app-capable';a.content='yes';document.head.appendChild(a);}
+/* 예전 주소(구글 웹앱)로 들어온 경우: 위치가 되는 앱 주소로 안내 */
+if(IN_GAS){const d=document.createElement('a');d.href='https://threebeen-ux.github.io/car/';d.target='_top';
+  d.style.cssText='display:block;background:#c2410c;color:#fff;text-align:center;padding:12px;font-weight:700;text-decoration:none';
+  d.textContent='📍 위치 자동입력이 되는 새 앱으로 열기 (여기를 누르세요)';document.body.prepend(d)}
+/* ---------- 설치 도우미: 카톡에서 열면 기본 브라우저로 넘기고, 설치 안 된 폰에는 설치 버튼을 띄움 ---------- */
+(function(){
+  if(IN_GAS)return;
+  const ua=navigator.userAgent||'';
+  if(/KAKAOTALK/i.test(ua)){location.href='kakaotalk://web/openExternal?url='+encodeURIComponent(location.href);return}
+  const standalone=(window.matchMedia&&matchMedia('(display-mode: standalone)').matches)||navigator.standalone===true;
+  if(standalone)return;
+  if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+  let until=0;try{until=+(localStorage.getItem('dgc-inst-hide')||0)}catch(e){}
+  if(Date.now()<until)return;
+  const bar=document.createElement('div');bar.id='instBar';
+  bar.style.cssText='position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:50;background:#0E6B62;color:#fff;border-radius:12px;padding:12px 14px;display:none;gap:10px;align-items:center;box-shadow:0 6px 20px rgba(0,0,0,.25);font-size:.92rem';
+  const hide=()=>{bar.style.display='none';try{localStorage.setItem('dgc-inst-hide',String(Date.now()+3*864e5))}catch(e){}};
+  const show=(html,btn)=>{bar.innerHTML=`<div style="flex:1;line-height:1.4">${html}</div>${btn?'<button id="instGo" style="background:#fff;color:#0E6B62;border:0;border-radius:8px;padding:8px 14px;font-weight:700">설치</button>':''}<button id="instX" aria-label="닫기" style="background:none;border:0;color:#fff;font-size:1.3rem;padding:0 4px">×</button>`;
+    bar.style.display='flex';bar.querySelector('#instX').onclick=hide;};
+  document.body.appendChild(bar);
+  let deferred=null;
+  window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferred=e;
+    show('<b>📲 앱으로 설치하기</b><br>홈 화면에 아이콘이 생겨 바로 열 수 있습니다.',true);
+    bar.querySelector('#instGo').onclick=async()=>{bar.style.display='none';deferred.prompt();try{await deferred.userChoice}catch(_){}deferred=null}});
+  window.addEventListener('appinstalled',()=>{bar.remove()});
+  const ios=/iPhone|iPad|iPod/i.test(ua);
+  if(ios){setTimeout(()=>show('<b>📲 홈 화면에 추가하기</b><br>아래 <b>공유(□↑)</b> 또는 <b>···→공유</b> → <b>홈 화면에 추가</b>'),1500)}
+  else setTimeout(()=>{if(!deferred&&bar.style.display==='none')show('<b>📲 홈 화면에 추가하기</b><br>브라우저 메뉴(⋮ 또는 ≡) → <b>홈 화면에 추가</b> / <b>앱 설치</b>')},6000);
+})();
 renderAll();
 const startTab=ls.get('tab'); if(startTab&&startTab!=='board')showTab(startTab);
 refresh();

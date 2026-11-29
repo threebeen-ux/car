@@ -822,7 +822,7 @@ function openEntry(kind,row,booking,preCar){
   $('#eKm1').value=row?(r.km1??''):(c&&c.lastKm!=null?c.lastKm:'');
   legs=row?[{to:r.to||'',dest:r.dest||'',purpose:r.purpose||'',km2:r.km2??''}]
     :booking?[{to:booking.to||'',dest:booking.dest||'',purpose:booking.purpose||''}]:[{}];
-  entryStops=[]; if(kind==='trip'&&!row)loadStopLegs();
+  entryStops=[]; $('#enStops').hidden=true; if(kind==='trip'&&!row)loadStopLegs();
   $('#eFuelL').value='';$('#eFuelW').value='';$('#eFuelMore').open=false;
   $('#eFuelL2').value=kind==='fuel'?(r.fuelL??''):''; $('#eFuelW2').value=kind==='fuel'?(r.fuelW??''):'';
   $('#enDel').hidden=!row; setKmHint(); if(kind==='trip')renderLegs(); calcDist();

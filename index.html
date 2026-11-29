@@ -1,0 +1,938 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<title>더지코 차량 예약</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap">
+<style>
+/* Layout: 배차 상황판 — 위에 '지금' 차량 상태, 가운데 하루 타임라인(차량=행), 아래 예약 카드. 탭: 예약현황 / 운행일지 / 차량 */
+:root{
+  --bg:#F3F5F4; --surface:#FFFFFF; --line:#D9DFDC; --ink:#18201E; --muted:#5E6A66;
+  --accent:#0E6B62; --accent-ink:#FFFFFF; --accent-soft:#DDEFEC;
+  --busy:#B4462A; --busy-soft:#F7E3DC; --ok:#2F7A3E; --ok-soft:#E1F1E3; --warn:#9A6B00; --warn-soft:#FBF0D3;
+  --c0:#2D6CDF; --c1:#0E8A6F; --c2:#C0502A; --c3:#7A4FC4; --c4:#A27A0A; --c5:#C23B78;
+  --plate-bg:#FFFFFF; --plate-ink:#111;
+  --f-body:"IBM Plex Sans KR","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;
+  --f-mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+  --r:10px;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#121816; --surface:#1A2220; --line:#2C3835; --ink:#E6ECEA; --muted:#97A5A0;
+  --accent:#4FC2B4; --accent-ink:#06201C; --accent-soft:#16332F;
+  --busy:#F08A6C; --busy-soft:#3A221B; --ok:#7BCB88; --ok-soft:#1B3020; --warn:#E5B74C; --warn-soft:#352B12;
+  --c0:#6E9CF0; --c1:#4CC3A4; --c2:#EE8A62; --c3:#A98BEA; --c4:#D8B44A; --c5:#EC7BAE;
+  --plate-bg:#E9ECEB; --plate-ink:#111; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#121816; --surface:#1A2220; --line:#2C3835; --ink:#E6ECEA; --muted:#97A5A0;
+  --accent:#4FC2B4; --accent-ink:#06201C; --accent-soft:#16332F;
+  --busy:#F08A6C; --busy-soft:#3A221B; --ok:#7BCB88; --ok-soft:#1B3020; --warn:#E5B74C; --warn-soft:#352B12;
+  --c0:#6E9CF0; --c1:#4CC3A4; --c2:#EE8A62; --c3:#A98BEA; --c4:#D8B44A; --c5:#EC7BAE;
+  --plate-bg:#E9ECEB; --plate-ink:#111; color-scheme:dark}
+*{box-sizing:border-box} [hidden]{display:none!important}
+body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:15px;line-height:1.5}
+.wrap{max-width:1080px;margin:0 auto;padding:16px 16px 64px;display:flex;flex-direction:column;gap:18px}
+header.top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+h1{font-size:1.35rem;font-weight:700;margin:0;letter-spacing:-.01em}
+h1 small{display:block;font-size:.78rem;font-weight:500;color:var(--muted);letter-spacing:0}
+h2{font-size:1rem;margin:0;font-weight:700}
+button,input,select{font:inherit;color:inherit}
+.btn{border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:8px 14px;cursor:pointer;font-weight:600;white-space:nowrap}
+.btn:hover{border-color:var(--accent)}
+.btn.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.btn.danger{color:var(--busy);border-color:var(--busy)}
+.btn.small{padding:5px 10px;font-size:.85rem}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);overflow-x:auto}
+.tabs button{border:0;background:none;padding:10px 14px;font-weight:600;color:var(--muted);border-bottom:2px solid transparent;cursor:pointer;white-space:nowrap}
+.tabs button[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--accent)}
+.banner{padding:12px 14px;border-radius:var(--r);background:var(--warn-soft);color:var(--warn);font-weight:500}
+.plate{font-family:var(--f-mono);font-weight:600;font-size:.78rem;background:var(--plate-bg);color:var(--plate-ink);border:1.5px solid #222;border-radius:4px;padding:0 6px;white-space:nowrap;letter-spacing:.02em}
+/* now strip */
+.now{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px}
+.carcard{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:12px;display:flex;flex-direction:column;gap:6px;cursor:pointer;text-align:left}
+.carcard:hover{border-color:var(--accent)}
+.carcard .row1{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.carcard .name{font-weight:700;display:flex;align-items:center;gap:7px;white-space:nowrap}
+.carcard .row1{flex-wrap:wrap;row-gap:4px}
+.dot{width:10px;height:10px;border-radius:50%;flex:none}
+.pill{font-size:.75rem;font-weight:700;padding:2px 8px;border-radius:99px;white-space:nowrap}
+.pill.free{background:var(--ok-soft);color:var(--ok)}
+.pill.busy{background:var(--busy-soft);color:var(--busy)}
+.pill.due{background:var(--warn-soft);color:var(--warn)}
+.carcard .sub{font-size:.84rem;color:var(--muted);min-height:2.5em}
+/* day nav */
+.daynav{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.daynav .date{font-weight:700;font-size:1.05rem;min-width:9.5em}
+.daynav input[type=date]{border:1px solid var(--line);border-radius:8px;padding:6px 8px;background:var(--surface)}
+.spacer{flex:1}
+/* timeline */
+.tl-box{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);overflow-x:auto}
+.tl{min-width:720px;position:relative}
+.tl-head,.tl-row{display:grid;grid-template-columns:120px 1fr}
+.tl-head{border-bottom:1px solid var(--line);font-family:var(--f-mono);font-size:.72rem;color:var(--muted)}
+.tl-hours{position:relative;height:26px}
+.tl-hours span{position:absolute;top:6px;transform:translateX(-50%)}
+.tl-row{border-bottom:1px solid var(--line);min-height:54px}
+.tl-row:last-child{border-bottom:0}
+.tl-label{padding:8px 10px;display:flex;flex-direction:column;justify-content:center;gap:2px;border-right:1px solid var(--line)}
+.tl-label b{font-size:.9rem;display:flex;align-items:center;gap:6px}
+.tl-track{position:relative;cursor:copy;background-image:linear-gradient(to right,var(--line) 1px,transparent 1px);background-size:calc(100%/16) 100%}
+.tl-block{position:absolute;top:6px;bottom:6px;border-radius:6px;padding:3px 7px;font-size:.78rem;line-height:1.25;overflow:hidden;cursor:pointer;color:#fff;border:0;text-align:left;min-width:6px}
+.tl-block .t{font-family:var(--f-mono);font-size:.7rem;opacity:.9;display:block;white-space:nowrap}
+.tl-block .w{font-weight:700;white-space:nowrap;display:block;overflow:hidden;text-overflow:ellipsis}
+.tl-block.done{opacity:.55}
+.tl-nowline{position:absolute;top:0;bottom:0;width:2px;background:var(--busy);pointer-events:none}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{border:0;background:var(--surface);padding:6px 12px;font-weight:600;cursor:pointer;color:var(--muted)}
+.seg button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}
+.wk-days{display:grid;grid-template-columns:repeat(7,1fr)}
+.wk-days div{padding:6px 0 5px;text-align:center;font-family:var(--f-body);font-size:.78rem;font-weight:600;color:var(--muted);border-left:1px solid var(--line)}
+.wk-days div b{display:block;font-size:1rem;color:var(--ink);font-family:var(--f-mono)}
+.wk-days div.we b{color:var(--busy)}
+.wk-days div.today{background:var(--accent-soft);color:var(--accent)}
+.wk-days div.today b{color:var(--accent)}
+.wk-track{background-size:calc(100%/7) 100%}
+.wk-shade{position:absolute;top:0;bottom:0;pointer-events:none}
+.wk-shade.today{background:var(--accent-soft);opacity:.6}
+.wk-shade.we{background:var(--busy-soft);opacity:.45}
+.tl.wk .tl-row{min-height:58px}
+.tl.wk .tl-block{top:7px;bottom:7px;min-width:58px}
+.tl-label{position:sticky;left:0;background:var(--surface);z-index:3}
+.tl-head>div:first-child{position:sticky;left:0;background:var(--surface);z-index:3}
+.tl-label b{white-space:nowrap}
+.tl-block{z-index:2}
+.tl-nowline{z-index:1;opacity:.7}
+.tl.wk{min-width:680px}
+.tl-head,.tl-row{grid-template-columns:128px 1fr}
+.hint{font-size:.82rem;color:var(--muted)}
+/* list */
+.list{display:flex;flex-direction:column;gap:8px}
+.bk{background:var(--surface);border:1px solid var(--line);border-left-width:5px;border-radius:var(--r);padding:10px 12px;display:grid;grid-template-columns:auto 1fr auto;gap:4px 14px;align-items:center;cursor:pointer;text-align:left;width:100%}
+.bk .tm{font-family:var(--f-mono);font-weight:600;font-size:.9rem;white-space:nowrap}
+.bk .main{min-width:0}
+.bk .main b{margin-right:6px}
+.bk .meta{font-size:.84rem;color:var(--muted);overflow-wrap:anywhere}
+.empty{padding:22px;text-align:center;color:var(--muted);background:var(--surface);border:1px dashed var(--line);border-radius:var(--r)}
+/* modal */
+.ov{position:fixed;inset:0;background:rgba(10,16,14,.45);display:flex;align-items:flex-end;justify-content:center;z-index:20;padding:0}
+@media (min-width:640px){.ov{align-items:center;padding:24px}}
+.sheet{background:var(--surface);width:100%;max-width:560px;max-height:92vh;overflow:auto;border-radius:14px 14px 0 0;padding:18px 18px calc(18px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:14px}
+@media (min-width:640px){.sheet{border-radius:14px}}
+.sheet header{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.x{border:0;background:none;font-size:1.4rem;cursor:pointer;color:var(--muted);line-height:1}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+@media (max-width:420px){.grid3{grid-template-columns:1fr 1fr}}
+label.f{display:flex;flex-direction:column;gap:4px;font-size:.8rem;font-weight:600;color:var(--muted);min-width:0}
+label.f input,label.f select{border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--bg);font-size:.95rem;font-weight:500;color:var(--ink);width:100%;min-width:0}
+.full{grid-column:1/-1}
+.carpick{display:flex;flex-wrap:wrap;gap:6px}
+.carpick button{border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:7px 10px;cursor:pointer;font-weight:600;font-size:.88rem;display:flex;align-items:center;gap:6px}
+.carpick button[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-soft)}
+.carpick button.taken{opacity:.5;text-decoration:line-through}
+.check{padding:10px 12px;border-radius:8px;font-size:.88rem;font-weight:500}
+.check.ok{background:var(--ok-soft);color:var(--ok)}
+.check.bad{background:var(--busy-soft);color:var(--busy)}
+.actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.kv{display:grid;grid-template-columns:5.5em 1fr;gap:4px 10px;font-size:.92rem}
+.kv dt{color:var(--muted)} .kv dd{margin:0;overflow-wrap:anywhere}
+.msgbox{font-size:.88rem;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px;white-space:pre-wrap}
+/* log table */
+.tbl-box{overflow-x:auto;background:var(--surface);border:1px solid var(--line);border-radius:var(--r)}
+table{border-collapse:collapse;width:100%;min-width:900px;font-size:.85rem}
+th,td{border-bottom:1px solid var(--line);padding:7px 8px;text-align:left;white-space:nowrap}
+th{font-size:.75rem;color:var(--muted);font-weight:600;background:var(--bg)}
+td.n{text-align:right;font-family:var(--f-mono);font-variant-numeric:tabular-nums}
+tr.pending td{color:var(--muted);font-style:italic}
+.toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:end}
+.toolbar label.f{min-width:130px}
+.stats{display:flex;gap:18px;flex-wrap:wrap;font-size:.9rem}
+.stats b{font-family:var(--f-mono);font-size:1.05rem}
+.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;font-weight:600;z-index:40;max-width:calc(100% - 32px)}
+.cars-edit{display:flex;flex-direction:column;gap:8px}
+.carrow{display:grid;grid-template-columns:auto 1fr 1fr 110px auto;gap:8px;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:8px 10px}
+@media (max-width:560px){.carrow{grid-template-columns:auto 1fr 1fr}.carrow .km,.carrow .acts{grid-column:2/-1}}
+.carrow input{border:1px solid var(--line);border-radius:8px;padding:6px 8px;background:var(--bg);width:100%;min-width:0}
+.acts{display:flex;gap:6px;justify-content:flex-end}
+.hbtns{display:flex;gap:8px;flex-wrap:wrap}
+.legs{display:flex;flex-direction:column;gap:10px}
+.leg{border:1px solid var(--line);border-radius:var(--r);padding:10px 12px;display:flex;flex-direction:column;gap:8px;background:var(--bg)}
+.leg-h{display:flex;align-items:center;gap:8px}
+.leg-h b{font-size:.9rem}
+.leg-h .hint{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.leg label.f input{background:var(--surface)}
+.leg-add{display:flex;gap:8px;flex-wrap:wrap}
+.geo{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:.82rem;color:var(--muted)}
+.geo .btn{padding:4px 10px;font-size:.8rem}
+.geo .chip{border:1px solid var(--accent);color:var(--accent);background:var(--surface);border-radius:99px;padding:2px 10px;font-size:.8rem;cursor:pointer}
+.geo .ok{color:var(--accent);font-weight:600}
+.office-box{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:12px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+tr.click{cursor:pointer} tr.click:hover td{background:var(--accent-soft)}
+.kind{font-size:.7rem;font-weight:700;padding:1px 6px;border-radius:4px;background:var(--accent-soft);color:var(--accent);margin-left:4px}
+.calc{font-family:var(--f-mono);font-weight:600;color:var(--accent);font-size:.9rem}
+details.more summary{cursor:pointer;font-weight:600;font-size:.88rem;color:var(--accent);padding:4px 0}
+.oilgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}
+.oil{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:12px;display:flex;flex-direction:column;gap:8px}
+.oil .row1{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.oil .big{font-family:var(--f-mono);font-weight:600;font-size:1.15rem;font-variant-numeric:tabular-nums}
+.oil .sub{font-size:.82rem;color:var(--muted)}
+.bar{height:8px;border-radius:99px;background:var(--line);overflow:hidden}
+.bar i{display:block;height:100%;border-radius:99px;background:var(--ok)}
+.bar i.due{background:var(--warn)} .bar i.over{background:var(--busy)}
+.ivl{display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:.8rem;color:var(--muted)}
+.ivl input{width:6.5em;border:1px solid var(--line);border-radius:6px;padding:3px 6px;background:var(--bg)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <h1>더지코 차량 예약<small>쓰기 전에 여기서 비어있는지 보고 예약하세요</small></h1>
+    <div class="hbtns">
+      <button class="btn" id="tripBtn">주행 입력</button>
+      <button class="btn" id="fuelBtn">주유 입력</button>
+      <button class="btn primary" id="newBtn">+ 예약하기</button>
+    </div>
+  </header>
+  <div class="banner" id="dbBanner" hidden>시트에 연결하지 못했습니다. 잠시 뒤 새로고침해 주세요.</div>
+
+  <nav class="tabs" role="tablist">
+    <button role="tab" aria-selected="true" data-tab="board" id="tab-board">예약현황</button>
+    <button role="tab" aria-selected="false" data-tab="log" id="tab-log">운행일지</button>
+    <button role="tab" aria-selected="false" data-tab="maint" id="tab-maint">정비이력</button>
+    <button role="tab" aria-selected="false" data-tab="cars" id="tab-cars">차량</button>
+  </nav>
+
+  <!-- BOARD -->
+  <section id="pane-board" style="display:flex;flex-direction:column;gap:18px">
+    <div>
+      <h2 style="margin-bottom:8px">지금 차량 상태</h2>
+      <div class="now" id="nowStrip"><div class="empty" style="grid-column:1/-1">차량 목록을 불러오는 중…</div></div>
+    </div>
+    <div class="daynav">
+      <button class="btn small" id="prevDay" aria-label="전날">◀</button>
+      <div class="date" id="dayLabel"></div>
+      <button class="btn small" id="nextDay" aria-label="다음날">▶</button>
+      <button class="btn small" id="todayBtn">오늘</button>
+      <input type="date" id="dayPick" aria-label="날짜 선택">
+      <span class="spacer"></span>
+      <div class="seg" role="group" aria-label="보기 방식"><button type="button" id="vWeek" aria-pressed="true">주간</button><button type="button" id="vDay" aria-pressed="false">하루</button></div>
+    </div>
+    <div class="tl-box"><div class="tl" id="timeline"></div></div>
+    <div class="hint">빈 칸을 누르면 그 차·그 날짜로 바로 예약이 시작됩니다. 막대를 누르면 운행 기록 입력·수정·취소를 할 수 있습니다.</div>
+    <div>
+      <h2 style="margin-bottom:8px" id="listTitle">이날 예약</h2>
+      <div class="list" id="dayList"></div>
+    </div>
+  </section>
+
+  <!-- LOG -->
+  <section id="pane-log" hidden style="flex-direction:column;gap:14px">
+    <div class="toolbar">
+      <label class="f">차량<select id="logCar"></select></label>
+      <label class="f">월<input type="month" id="logMonth"></label>
+    </div>
+    <div class="toolbar"><h2>운행 기록</h2><span class="spacer"></span><button class="btn small" id="copyLog">운행 복사</button></div>
+    <div class="stats" id="logStats"></div>
+    <div class="tbl-box"><table style="min-width:700px">
+      <thead><tr><th>일자</th><th>운전자</th><th>행선지</th><th>용무</th><th>출발</th><th>도착</th><th>km 출발</th><th>km 도착</th><th>운행거리</th></tr></thead>
+      <tbody id="logBody"></tbody>
+    </table></div>
+    <div class="toolbar" style="margin-top:10px"><h2>주유 기록</h2><span class="spacer"></span><button class="btn small" id="copyFuel">주유 복사</button></div>
+    <div class="stats" id="fuelStats"></div>
+    <div class="tbl-box"><table style="min-width:520px">
+      <thead><tr><th>주유일자</th><th>차량</th><th>주유(ℓ)</th><th>금액</th><th>ℓ당 단가</th><th>입력 경로</th></tr></thead>
+      <tbody id="fuelBody"></tbody>
+    </table></div>
+    <div class="hint">운행거리에 ‘합’ 표시가 붙은 줄은 중간 km가 비어 있어 앞 기록의 km부터 이어서 계산한 값입니다. 운행 복사는 일자·운전자·행선지·용무·출발·도착·km 출발/도착 순, 주유 복사는 주유일자·차량·주유(ℓ)·금액 순으로 복사됩니다. 반납 처리 전인 예약은 회색으로 보이고 복사에서 빠집니다. ‘엑셀’ 표시는 기존 운행일지에서 옮겨 온 기록입니다. 줄을 누르면 고치거나 지울 수 있습니다.</div>
+  </section>
+
+  <!-- MAINT -->
+  <section id="pane-maint" hidden style="flex-direction:column;gap:16px">
+    <div class="toolbar"><h2>엔진오일 교환 현황</h2><span class="spacer"></span><button class="btn primary" id="mtAddBtn">+ 정비 기록</button></div>
+    <div class="oilgrid" id="oilGrid"></div>
+    <div class="hint">교환 주기는 차량마다 바꿀 수 있습니다(기본 10,000km 또는 12개월 중 먼저 오는 것). 남은 거리 1,000km 이하이거나 30일 이내면 ‘교환 임박’으로 표시됩니다. 현재 km는 주행 입력·반납 처리 때 자동으로 올라갑니다.</div>
+    <div class="toolbar">
+      <h2>정비 이력</h2><span class="spacer"></span>
+      <label class="f">차량<select id="mtCar"></select></label>
+      <label class="f">항목<select id="mtKind"><option value="">전체</option><option value="oil">엔진오일만</option></select></label>
+      <button class="btn" id="mtCopy">엑셀 붙여넣기용 복사</button>
+    </div>
+    <div class="tbl-box"><table style="min-width:760px">
+      <thead><tr><th>일자</th><th>차량</th><th>정비 항목</th><th>주행거리(km)</th><th>정비업체</th><th>금액</th><th>처리자</th><th>메모</th></tr></thead>
+      <tbody id="mtBody"></tbody>
+    </table></div>
+    <div class="hint">줄을 누르면 수정하거나 지울 수 있습니다.</div>
+  </section>
+
+  <!-- CARS -->
+  <section id="pane-cars" hidden style="flex-direction:column;gap:12px">
+    <div class="hint">차량번호와 현재 km를 고치거나 새 차량을 추가할 수 있습니다. 차종 이름은 기록과 연결돼 있어 여기서 바꿀 수 없습니다. ‘현재 km’는 반납 처리 때 출발 km 기본값으로 쓰입니다.</div>
+    <div class="office-box"><div><b>사무실 위치</b><div class="hint" id="officeState">사무실 위치를 등록하면, 사무실에 도착해서 주행 입력을 열 때 ‘사무실 / 복귀’가 자동으로 채워집니다.</div></div><button type="button" class="btn small" id="setOfficeBtn">지금 위치를 사무실로 등록</button></div>
+    <div class="cars-edit" id="carsEdit"></div>
+    <div class="carrow" id="newCarRow">
+      <span class="dot" style="background:var(--muted)"></span>
+      <input id="ncName" placeholder="차종 (예: 스타리아)">
+      <input id="ncPlate" placeholder="차량번호">
+      <input id="ncKm" class="km" inputmode="numeric" placeholder="현재 km">
+      <div class="acts"><button class="btn small primary" id="ncAdd">추가</button></div>
+    </div>
+  </section>
+</div>
+
+<!-- booking modal -->
+<div class="ov" id="bkOv" hidden>
+  <form class="sheet" id="bkForm" autocomplete="off">
+    <header><h2 id="bkTitle">차량 예약</h2><button type="button" class="x" data-close aria-label="닫기">×</button></header>
+    <div>
+      <div class="hint" style="margin-bottom:6px">차량 (선택한 시간에 이미 예약된 차는 줄이 그어집니다)</div>
+      <div class="carpick" id="carPick"></div>
+    </div>
+    <div class="grid2">
+      <label class="f full">운전자<input id="fDriver" list="driverList" required placeholder="이름"></label>
+      <label class="f">출발 날짜<input type="date" id="fSD" required></label>
+      <label class="f">출발 시간<input type="time" id="fST" step="600" required></label>
+      <label class="f">반납 날짜<input type="date" id="fED" required></label>
+      <label class="f">반납 시간<input type="time" id="fET" step="600" required></label>
+    </div>
+    <div class="check ok" id="conflictBox">차량과 시간을 고르면 겹치는 예약이 있는지 바로 확인합니다.</div>
+    <div class="actions">
+      <button type="button" class="btn" data-close>닫기</button>
+      <button type="submit" class="btn primary" id="bkSave">예약 저장</button>
+    </div>
+  </form>
+</div>
+
+<!-- detail modal -->
+<div class="ov" id="dtOv" hidden>
+  <div class="sheet">
+    <header><h2 id="dtTitle">예약 상세</h2><button type="button" class="x" data-close aria-label="닫기">×</button></header>
+    <dl class="kv" id="dtKv"></dl>
+    <div>
+      <div class="hint" style="margin-bottom:4px">단톡방에 올릴 문구</div>
+      <div class="msgbox" id="dtMsg"></div>
+    </div>
+    <div class="check ok" id="retDone" hidden>반납 처리된 예약입니다. km·현장은 운행일지 탭에서 해당 줄을 눌러 고칠 수 있습니다.</div>
+    <div class="actions">
+      <button type="button" class="btn primary" id="dtReturn">운행 기록 입력</button>
+      <button type="button" class="btn" id="dtCopy">문구 복사</button>
+      <button type="button" class="btn" id="dtEdit">수정</button>
+      <button type="button" class="btn danger" id="dtDel">예약 취소</button>
+    </div>
+  </div>
+</div>
+
+<!-- trip / fuel entry modal -->
+<div class="ov" id="enOv" hidden>
+  <form class="sheet" id="enForm" autocomplete="off">
+    <header><h2 id="enTitle">주행 입력</h2><button type="button" class="x" data-close aria-label="닫기">×</button></header>
+    <div class="hint" id="enHint"></div>
+    <div class="grid2">
+      <label class="f">차량<select id="eCar" required></select></label>
+      <label class="f trip-only"><span id="eDriverLbl">운전자</span><input id="eDriver" list="driverList" placeholder="이름"></label>
+      <label class="f">날짜<input type="date" id="eDate" required></label>
+      <div class="trip-only f" style="justify-content:flex-end"><span class="hint" id="eLastKm"></span></div>
+      <label class="f trip-only">출발지<input id="eFrom" list="placeList" placeholder="사무실"></label>
+      <label class="f trip-only">출발 km<input id="eKm1" inputmode="numeric"></label>
+      <div class="full trip-only legs" id="eLegs"></div>
+      <div class="full trip-only leg-add" id="eLegAdd"><button type="button" class="btn small" id="eAddLeg">+ 현장 추가</button><button type="button" class="btn small" id="eAddBack">+ 사무실 복귀</button></div>
+      <div class="full trip-only calc" id="eDist"></div>
+      <label class="f fuel-only">주유(ℓ)<input id="eFuelL2" inputmode="decimal"></label>
+      <label class="f fuel-only">주유 금액<input id="eFuelW2" inputmode="numeric" placeholder="원"></label>
+      <details class="more full trip-only" id="eFuelMore"><summary>이번 운행 중 주유도 했으면 펼쳐서 입력</summary>
+        <div class="grid2" style="margin-top:8px"><label class="f">주유(ℓ)<input id="eFuelL" inputmode="decimal"></label><label class="f">주유 금액<input id="eFuelW" inputmode="numeric" placeholder="원"></label></div>
+      </details>
+    </div>
+    <div class="actions">
+      <button type="button" class="btn danger" id="enDel" hidden>삭제</button>
+      <span class="spacer"></span>
+      <button type="button" class="btn" data-close>닫기</button>
+      <button type="submit" class="btn primary" id="enSave">저장</button>
+    </div>
+  </form>
+</div>
+
+<!-- maintenance modal -->
+<div class="ov" id="mtOv" hidden>
+  <form class="sheet" id="mtForm" autocomplete="off">
+    <header><h2 id="mtTitle">정비 기록</h2><button type="button" class="x" data-close aria-label="닫기">×</button></header>
+    <div class="grid2">
+      <label class="f">차량<select id="mCar" required></select></label>
+      <label class="f">정비 일자<input type="date" id="mDate" required></label>
+      <label class="f full">정비 항목<select id="mItem">
+        <option>엔진오일 교환</option><option>엔진오일+오일필터 교환</option><option>에어필터 교환</option><option>미션오일 교환</option><option>타이어 교체</option><option>브레이크패드 교체</option><option>배터리 교체</option><option>와이퍼 교체</option><option>정기검사</option><option>기타</option></select></label>
+      <label class="f full" id="mEtcWrap" hidden>기타 내용<input id="mEtc" placeholder="예: 에어컨 필터"></label>
+      <label class="f">주행거리(km)<input id="mKm" inputmode="numeric" required></label>
+      <label class="f">금액<input id="mCost" inputmode="numeric" placeholder="원"></label>
+      <label class="f">정비업체<input id="mShop" list="shopList" placeholder="예: 블루핸즈 일산점"></label>
+      <label class="f">처리자<input id="mBy" list="driverList" placeholder="이름"></label>
+      <label class="f full">메모<input id="mMemo" placeholder="예: 쉘 5W-30 6L"></label>
+    </div>
+    <div class="actions">
+      <button type="button" class="btn danger" id="mtDel" hidden>삭제</button>
+      <span class="spacer"></span>
+      <button type="button" class="btn" data-close>닫기</button>
+      <button type="submit" class="btn primary" id="mtSave">저장</button>
+    </div>
+  </form>
+</div>
+<datalist id="shopList"></datalist>
+<datalist id="driverList"></datalist>
+<datalist id="placeList"><option value="사무실"><option value="일산"><option value="인천"><option value="공장"><option value="자택"></datalist>
+<datalist id="purposeList"><option value="현장방문"><option value="하자보수"><option value="자재배송"><option value="자재수령"><option value="샘플미팅"><option value="현장미팅"><option value="업무"><option value="퇴근"><option value="복귀"></datalist>
+<script>
+(function(){
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const H0=6,H1=22,SPAN=(H1-H0)*60;
+const DOW=['일','월','화','수','목','금','토'];
+const COLORS=6;
+let cars=[], bookings=[], maint=[], metaNames=[], day=todayStr(), editingId=null, detailId=null, pickCar=null;
+let logTrips=[], logFuel=[], entryEdit=null, entryKind='trip', maintEdit=null, ready=false;
+const ls={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+
+/* ---------- 서버 호출 ---------- */
+/* 앱 주소(GitHub Pages 등)로 열었을 때 데이터를 주고받을 구글 웹앱 주소. 접속 코드는 파일에 넣지 않고 처음 열 때 입력받아 휴대폰에만 저장합니다. */
+const API_URL='https://script.google.com/macros/s/AKfycbxzJSCEeL8Nr0JIa2MSV22qbZTWOXuAlkR5A1pYyYY4J0V7L7FQzAZPpk6tA7W8__C9/exec';
+const IN_GAS=!!(window.google&&google.script&&google.script.run);
+function api(fn,...args){
+  if(IN_GAS)return new Promise((res,rej)=>google.script.run.withSuccessHandler(res).withFailureHandler(rej)[fn](...args));
+  return callApi(fn,args,false);
+}
+async function callApi(fn,args,retried){
+  let pin=ls.get('dgc-pin'); if(!pin)pin=await askPin(false);
+  const j=await fetch(API_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({key:pin,fn,args})}).then(r=>r.json());
+  if(j.pin&&!retried){ls.set('dgc-pin','');await askPin(true);return callApi(fn,args,true)}
+  if(!j.ok)throw new Error(j.error||'오류');
+  return j.data;
+}
+let pinWait=null;
+function askPin(wrong){
+  if(pinWait)return pinWait;
+  pinWait=new Promise(res=>{
+    const ov=document.createElement('div');ov.className='ov';
+    ov.innerHTML=`<form class="sheet" style="max-width:360px" autocomplete="off"><header><h2>접속 코드</h2></header>
+      <div class="hint">${wrong?'코드가 맞지 않습니다. 다시 입력해 주세요.':'처음 한 번만 입력하면 이 휴대폰에 기억됩니다. 코드는 담당자에게 받으세요.'}</div>
+      <label class="f">접속 코드<input id="pinIn" type="password" inputmode="numeric" autocomplete="off" required></label>
+      <div class="actions"><button type="submit" class="btn primary">확인</button></div></form>`;
+    document.body.appendChild(ov);const inp=ov.querySelector('#pinIn');setTimeout(()=>inp.focus(),50);
+    ov.querySelector('form').onsubmit=e=>{e.preventDefault();const v=inp.value.trim();if(!v)return;ls.set('dgc-pin',v);ov.remove();pinWait=null;res(v)};
+  });
+  return pinWait;
+}
+let officeSet=false;
+/* 위치: 구글 웹앱 주소에서는 막혀 있고, 앱 주소에서만 됩니다 */
+function getPos(){return new Promise((res,rej)=>{
+  if(IN_GAS||!navigator.geolocation){rej(new Error('nogeo'));return}
+  navigator.geolocation.getCurrentPosition(p=>res({lat:+p.coords.latitude.toFixed(6),lng:+p.coords.longitude.toFixed(6),acc:p.coords.accuracy}),e=>rej(new Error(e.code===1?'denied':'fail')),{enableHighAccuracy:true,timeout:15000,maximumAge:0})})}
+function geoErr(e){return e.message==='nogeo'?'이 주소에서는 위치를 쓸 수 없습니다. 앱 주소로 열어 주세요.':e.message==='denied'?'위치 권한이 꺼져 있습니다. 브라우저 설정에서 위치를 허용해 주세요.':'위치를 찾지 못했습니다. 잠시 뒤 다시 눌러 주세요.'}
+async function refresh(){
+  try{const d=await api('boot');cars=d.cars;bookings=d.bookings;officeSet=!!d.officeSet;maint=d.maint;metaNames=d.drivers;ready=true;$('#dbBanner').hidden=true;
+    renderAll(); if(!$('#pane-maint').hidden)renderMaint(); if(!$('#pane-cars').hidden)renderCarsEdit();}
+  catch(e){$('#dbBanner').hidden=false;$('#dbBanner').textContent='시트에 연결하지 못했습니다: '+(e&&e.message||e)}
+}
+function errMsg(e){return (e&&e.message||String(e)).replace(/^Exception:\s*/,'')}
+
+function pad(n){return String(n).padStart(2,'0')}
+function dstr(d){return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())}
+function todayStr(){return dstr(new Date())}
+function nowKey(){const d=new Date();return dstr(d)+'T'+pad(d.getHours())+':'+pad(d.getMinutes())}
+function addDays(s,n){const d=new Date(s+'T00:00');d.setDate(d.getDate()+n);return dstr(d)}
+function fmtDay(s){const d=new Date(s+'T00:00');return (d.getMonth()+1)+'월 '+d.getDate()+'일 ('+DOW[d.getDay()]+')'}
+function fmtShort(s){const d=new Date(s+'T00:00');return (d.getMonth()+1)+'/'+d.getDate()+'('+DOW[d.getDay()]+')'}
+function fmtXl(s){if(!s)return'';const d=new Date(s.slice(0,10)+'T00:00');return isNaN(d)?s:pad(d.getMonth()+1)+'월 '+pad(d.getDate())+'일'}
+function mins(k){const t=k.slice(11);return +t.slice(0,2)*60+ +t.slice(3,5)}
+function range(b){const sd=b.start.slice(0,10), ed=b.end.slice(0,10);return b.start.slice(11)+' ~ '+(ed!==sd?fmtShort(ed)+' ':'')+b.end.slice(11)}
+function num(v){if(v===''||v==null)return null;const n=Number(String(v).replace(/[,\s원ℓ]/g,''));return isFinite(n)?n:null}
+function comma(n){return n==null||n===''?'':Number(n).toLocaleString('ko-KR')}
+function carById(id){return cars.find(c=>c.id===id)}
+/* 차량 표시 이름: 소속 표시. 셀토스·포터는 (더), 나머지는 (씨). 바꾸려면 여기만 고치면 됩니다. */
+const CAR_TAG={'셀토스':'더','포터':'더'}, CAR_TAG_DEFAULT='씨';
+function isOffice(s){s=String(s||'').trim();return /사무실|본사|회사/.test(s)||s==='일산'}
+function carOut(c){return c&&c.lastTo&&!c.lastAtOffice&&c.lastKmDate&&c.lastKmDate>=addDays(todayStr(),-7)}
+function carName(id){return id?id+'('+(CAR_TAG[id]||CAR_TAG_DEFAULT)+')':''}
+function carColor(c){return 'var(--c'+(((c&&c.color)||0)%COLORS)+')'}
+function esc(s){return String(s??'').replace(/[&<>"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]))}
+function toast(t){const el=document.createElement('div');el.className='toast';el.textContent=t;document.body.appendChild(el);setTimeout(()=>el.remove(),2800)}
+async function copy(text){try{await navigator.clipboard.writeText(text);toast('복사했습니다')}catch(e){
+  const ta=document.createElement('textarea');ta.value=text;document.body.appendChild(ta);ta.select();
+  let ok=false;try{ok=document.execCommand('copy')}catch(_){}ta.remove();toast(ok?'복사했습니다':'복사가 막혀 있습니다. 문구를 길게 눌러 직접 복사해 주세요')}}
+function overlaps(a,b){return a.start<b.end && b.start<a.end}
+function conflictsFor(carId,start,end,exceptId){return bookings.filter(b=>b.carId===carId&&b.id!==exceptId&&!(b.status==='반납'&&b.end<=nowKey())&&overlaps({start,end},b))}
+function statusPill(b){return b.status==='반납'?'<span class="pill free">반납완료</span>':b.status==='운행중'?'<span class="pill due">운행중</span>':'<span class="pill busy">예약</span>'}
+function placeOf(b){return [b.to,b.dest].filter(Boolean).join(' ')}
+function kakaoMsg(b){const c=carById(b.carId)||{};const pl=placeOf(b);
+  return `[차량예약] ${carName(b.carId)} ${c.plate||''}\n${fmtShort(b.start.slice(0,10))} ${range(b)}\n${b.driver}${pl?' · '+pl:''}`.replace(/ +/g,' ').trim()}
+function busy(btn,on){btn.disabled=on;if(on){btn.dataset.t=btn.textContent;btn.textContent='저장 중…'}else if(btn.dataset.t){btn.textContent=btn.dataset.t}}
+
+/* ---------- 탭 ---------- */
+$$('.tabs button').forEach(btn=>btn.addEventListener('click',()=>showTab(btn.dataset.tab)));
+function showTab(t){$$('.tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===t));
+  ['board','log','maint','cars'].forEach(p=>{const el=$('#pane-'+p);el.hidden=p!==t;if(p===t)el.style.display='flex'});
+  ls.set('tab',t); if(t==='log')loadLog(); if(t==='cars')renderCarsEdit(); if(t==='maint')renderMaint();}
+
+/* ---------- 예약현황 ---------- */
+function renderNow(){
+  const el=$('#nowStrip'), nk=nowKey();
+  if(!cars.length){el.innerHTML='<div class="empty" style="grid-column:1/-1">'+(ready?'등록된 차량이 없습니다. ‘차량’ 탭에서 추가해 주세요.':'불러오는 중…')+'</div>';return}
+  el.innerHTML=cars.map(c=>{
+    const mine=bookings.filter(b=>b.carId===c.id).sort((a,b)=>a.start<b.start?-1:1);
+    const cur=mine.find(b=>b.start<=nk&&nk<b.end&&b.status!=='반납');
+    const overdue=mine.find(b=>b.end<=nk&&b.status!=='반납'&&b.end.slice(0,10)>=addDays(todayStr(),-3));
+    const next=mine.find(b=>b.start>nk);
+    let pill,sub;
+    const out=carOut(c);
+    if(out){ // 운행일지상 사무실 밖에 있음 (예약 여부 무관)
+      const bk=cur||overdue;
+      pill='<span class="pill busy">운행중</span>';
+      sub=`${esc(c.lastDriver||(bk&&bk.driver)||'')} · ${esc(c.lastTo)}${bk?'<br>'+(bk.end>nk?esc(bk.end.slice(0,10)===todayStr()?bk.end.slice(11):fmtShort(bk.end.slice(0,10))+' '+bk.end.slice(11))+' 반납 예정':'반납 시간 지남'):'<br>예약 없이 운행 · 사무실 복귀 입력 전'}`}
+    else if(cur){pill='<span class="pill busy">사용중</span>';sub=`${esc(cur.driver)} 예약${placeOf(cur)?' · '+esc(placeOf(cur)):''}<br>${esc(cur.end.slice(0,10)===todayStr()?cur.end.slice(11):fmtShort(cur.end.slice(0,10))+' '+cur.end.slice(11))}까지`}
+    else{pill='<span class="pill free">사용가능</span>';
+      sub=overdue?`${esc(overdue.driver)} 예약 운행기록 입력 전`:next?`다음: ${next.start.slice(0,10)===todayStr()?'오늘 ':fmtShort(next.start.slice(0,10))+' '}${esc(next.start.slice(11))} ${esc(next.driver)}`:'예정된 예약 없음'}
+    const os=oilStatus(c), oilTag=os.state==='over'?'<span class="pill busy">오일 교환 필요</span>':os.state==='due'?'<span class="pill due">오일 교환 임박</span>':'';
+    return `<button class="carcard" data-car="${esc(c.id)}"><div class="row1"><span class="name"><span class="dot" style="background:${carColor(c)}"></span>${esc(carName(c.id))}</span>${pill}</div><span style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><span class="plate">${esc(c.plate)}</span>${oilTag}</span><div class="sub">${sub}</div></button>`}).join('');
+  $$('#nowStrip .carcard').forEach(b=>b.onclick=()=>{
+    const c=b.dataset.car, nk=nowKey();
+    const cur=bookings.find(x=>x.carId===c&&x.start<=nk&&nk<x.end&&x.status!=='반납')||bookings.find(x=>x.carId===c&&x.end<=nk&&x.status!=='반납'&&x.end.slice(0,10)>=addDays(todayStr(),-3));
+    if(cur)openDetail(cur.id);else if(carOut(carById(c)))openEntry('trip',null,null,c);else openForm({carId:c});});
+}
+function dayBookings(d){const s=d+'T00:00',e=addDays(d,1)+'T00:00';return bookings.filter(b=>b.start<e&&b.end>s).sort((a,b)=>a.start<b.start?-1:1)}
+let view=ls.get('view')||'week';
+function renderTimeline(){
+  $('#vWeek').setAttribute('aria-pressed',view==='week');$('#vDay').setAttribute('aria-pressed',view==='day');
+  $('#prevDay').setAttribute('aria-label',view==='week'?'지난주':'전날');$('#nextDay').setAttribute('aria-label',view==='week'?'다음주':'다음날');
+  $('#timeline').classList.toggle('wk',view==='week');
+  if(view==='week')renderWeek();else renderDay();
+}
+function keyMin(k,base){return (new Date(k)-new Date(base+'T00:00'))/60000}
+function fmtShortT(k){return fmtShort(k.slice(0,10))+' '+k.slice(11)}
+function renderWeek(){
+  const ws=day, we=addDays(day,7), WSPAN=7*1440, t=todayStr();
+  $('#dayLabel').textContent=fmtDay(ws).replace(/ \(.\)$/,'')+' ~ '+fmtDay(addDays(ws,6));
+  $('#dayPick').value=day;
+  const tl=$('#timeline');
+  let heads='',shades='';
+  for(let i=0;i<7;i++){const d=addDays(ws,i),dt=new Date(d+'T00:00'),wd=dt.getDay(),we_=wd===0||wd===6,td=d===t;
+    heads+=`<div class="${we_?'we':''}${td?' today':''}"><b>${dt.getDate()}</b>${DOW[wd]}${td?' · 오늘':''}</div>`;
+    if(td||we_)shades+=`<div class="wk-shade ${td?'today':'we'}" style="left:${i/7*100}%;width:${100/7}%"></div>`;}
+  let html=`<div class="tl-head"><div></div><div class="wk-days">${heads}</div></div>`;
+  const list=bookings.filter(b=>b.start<we+'T00:00'&&b.end>ws+'T00:00').sort((a,b)=>a.start<b.start?-1:1);
+  if(!cars.length) html+=`<div class="empty" style="margin:12px">차량이 등록되면 여기에 시간표가 나옵니다.</div>`;
+  cars.forEach(c=>{
+    const blocks=list.filter(b=>b.carId===c.id).map(b=>{
+      const s=Math.max(0,keyMin(b.start,ws)), e=Math.min(WSPAN,keyMin(b.end,ws)); if(e<=s)return'';
+      const l=s/WSPAN*100,w=(e-s)/WSPAN*100;
+      const from=b.start<ws+'T00:00'?'◀ ':'', to=b.end>we+'T00:00'?' ▶':'';
+      const tt=`${from}${b.start.slice(8,10)|0}일 ${b.start.slice(11)} → ${b.end.slice(8,10)|0}일 ${b.end.slice(11)}${to}`;
+      return `<button class="tl-block${b.status==='반납'?' done':''}" data-id="${b.id}" style="left:${l}%;width:${w}%;background:${carColor(c)}" title="${esc(b.driver+' · '+fmtShortT(b.start)+' ~ '+fmtShortT(b.end))}"><span class="w">${esc(b.driver)}</span><span class="t">${esc(tt)}</span></button>`}).join('');
+    html+=`<div class="tl-row"><div class="tl-label"><b><span class="dot" style="background:${carColor(c)}"></span>${esc(carName(c.id))}</b><span class="plate" style="align-self:flex-start">${esc(c.plate)}</span></div><div class="tl-track wk-track" data-car="${esc(c.id)}">${shades}${blocks}</div></div>`;
+  });
+  tl.innerHTML=html;
+  const nm=keyMin(nowKey(),ws);
+  if(nm>=0&&nm<=WSPAN){const line=document.createElement('div');line.className='tl-nowline';line.style.left=`calc(128px + (100% - 128px) * ${nm/WSPAN})`;tl.appendChild(line)}
+  $$('#timeline .tl-block').forEach(b=>b.onclick=e=>{e.stopPropagation();openDetail(b.dataset.id)});
+  $$('#timeline .tl-track').forEach(tr=>tr.onclick=e=>{
+    const r=tr.getBoundingClientRect(), i=Math.min(6,Math.max(0,Math.floor((e.clientX-r.left)/r.width*7))), d=addDays(ws,i);
+    openForm({carId:tr.dataset.car,sd:d,st:'09:00',ed:d,et:'18:00'})});
+  $('#listTitle').textContent='이 기간 예약 '+list.length+'건';
+  $('#dayList').innerHTML=list.length?list.map(b=>{const c=carById(b.carId)||{};
+    return `<button class="bk" data-id="${b.id}" style="border-left-color:${carColor(c)}"><span class="tm">${esc(fmtShortT(b.start))}<br>~ ${esc(fmtShortT(b.end))}</span><span class="main"><b>${esc(carName(b.carId))}</b>${esc(b.driver)}${placeOf(b)?`<div class="meta">${esc(placeOf(b))}</div>`:''}</span>${statusPill(b)}</button>`}).join('')
+    :'<div class="empty">'+(ready?'이 기간에는 예약이 없습니다. 모든 차량을 쓸 수 있습니다.':'불러오는 중…')+'</div>';
+  $$('#dayList .bk').forEach(b=>b.onclick=()=>openDetail(b.dataset.id));
+}
+function renderDay(){
+  $('#dayLabel').textContent=fmtDay(day)+(day===todayStr()?' · 오늘':'');
+  $('#dayPick').value=day;
+  const tl=$('#timeline');
+  let hours='';for(let h=H0;h<=H1;h+=2)hours+=`<span style="left:${(h-H0)/(H1-H0)*100}%">${pad(h)}</span>`;
+  let html=`<div class="tl-head"><div></div><div class="tl-hours">${hours}</div></div>`;
+  const ds=day+'T00:00', de=addDays(day,1)+'T00:00', list=dayBookings(day);
+  if(!cars.length) html+=`<div class="empty" style="margin:12px">차량이 등록되면 여기에 시간표가 나옵니다.</div>`;
+  cars.forEach(c=>{
+    const blocks=list.filter(b=>b.carId===c.id).map(b=>{
+      const s=b.start<ds?H0*60:Math.max(H0*60,mins(b.start)), e=b.end>=de?H1*60:Math.min(H1*60,mins(b.end));
+      if(e<=s)return'';const l=(s-H0*60)/SPAN*100,w=(e-s)/SPAN*100;
+      return `<button class="tl-block${b.status==='반납'?' done':''}" data-id="${b.id}" style="left:${l}%;width:${w}%;background:${carColor(c)}" title="${esc(b.driver+' '+range(b)+' '+(b.dest||''))}"><span class="t">${esc(range(b))}</span><span class="w">${esc(b.driver)}${placeOf(b)?' · '+esc(placeOf(b)):''}</span></button>`}).join('');
+    html+=`<div class="tl-row"><div class="tl-label"><b><span class="dot" style="background:${carColor(c)}"></span>${esc(carName(c.id))}</b><span class="plate" style="align-self:flex-start">${esc(c.plate)}</span></div><div class="tl-track" data-car="${esc(c.id)}">${blocks}</div></div>`;
+  });
+  tl.innerHTML=html;
+  if(day===todayStr()){const m=new Date().getHours()*60+new Date().getMinutes();
+    if(m>=H0*60&&m<=H1*60){const line=document.createElement('div');line.className='tl-nowline';line.style.left=`calc(128px + (100% - 128px) * ${(m-H0*60)/SPAN})`;tl.appendChild(line)}}
+  $$('#timeline .tl-block').forEach(b=>b.onclick=e=>{e.stopPropagation();openDetail(b.dataset.id)});
+  $$('#timeline .tl-track').forEach(t=>t.onclick=e=>{
+    const r=t.getBoundingClientRect(), m=H0*60+Math.floor((e.clientX-r.left)/r.width*SPAN/30)*30;
+    const st=pad(Math.floor(m/60))+':'+pad(m%60), en=Math.min(m+120,H1*60);
+    openForm({carId:t.dataset.car,sd:day,st,ed:day,et:pad(Math.floor(en/60))+':'+pad(en%60)})});
+  $('#listTitle').textContent=fmtDay(day)+' 예약 '+list.length+'건';
+  $('#dayList').innerHTML=list.length?list.map(b=>{const c=carById(b.carId)||{};
+    return `<button class="bk" data-id="${b.id}" style="border-left-color:${carColor(c)}"><span class="tm">${esc(range(b))}</span><span class="main"><b>${esc(carName(b.carId))}</b>${esc(b.driver)}${placeOf(b)?`<div class="meta">${esc(placeOf(b))}</div>`:''}</span>${statusPill(b)}</button>`}).join('')
+    :'<div class="empty">'+(ready?'이날은 예약이 없습니다. 모든 차량을 쓸 수 있습니다.':'불러오는 중…')+'</div>';
+  $$('#dayList .bk').forEach(b=>b.onclick=()=>openDetail(b.dataset.id));
+}
+function renderAll(){renderNow();renderTimeline();
+  const names=[...new Set([...metaNames,...bookings.map(b=>b.driver).filter(Boolean)])];
+  $('#driverList').innerHTML=names.map(n=>`<option value="${esc(n)}">`).join('');
+  $('#shopList').innerHTML=[...new Set(maint.map(m=>m.shop).filter(Boolean))].map(x=>`<option value="${esc(x)}">`).join('');
+  if(!$('#bkOv').hidden)checkConflict();}
+$('#prevDay').onclick=()=>{day=addDays(day,view==='week'?-7:-1);renderTimeline()};
+$('#nextDay').onclick=()=>{day=addDays(day,view==='week'?7:1);renderTimeline()};
+$('#vWeek').onclick=()=>{view='week';ls.set('view',view);renderTimeline()};
+$('#vDay').onclick=()=>{view='day';ls.set('view',view);renderTimeline()};
+$('#todayBtn').onclick=()=>{day=todayStr();renderTimeline()};
+$('#dayPick').onchange=e=>{if(e.target.value){day=e.target.value;renderTimeline()}};
+
+/* ---------- 창 열고 닫기 ---------- */
+function openOv(id){$(id).hidden=false}
+function closeOv(){['#bkOv','#dtOv','#enOv','#mtOv'].forEach(i=>$(i).hidden=true);
+  [['#dtDel','예약 취소'],['#enDel','삭제'],['#mtDel','삭제']].forEach(([i,t])=>{$(i).dataset.armed='';$(i).textContent=t})}
+$$('[data-close]').forEach(b=>b.onclick=closeOv);
+$$('.ov').forEach(o=>o.addEventListener('click',e=>{if(e.target===o)closeOv()}));
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeOv()});
+$('#newBtn').onclick=()=>openForm({});
+
+/* ---------- 예약 ---------- */
+function openForm(o){
+  editingId=o.id||null;
+  const b=o.id?bookings.find(x=>x.id===o.id):null;
+  const now=new Date(); let h=now.getHours()+1; if(h<H0)h=9; if(h>20)h=9;
+  const baseDay=(day<todayStr())?todayStr():day;
+  pickCar=b?b.carId:(o.carId||null);
+  $('#fDriver').value=b?b.driver:(ls.get('me')||'');
+  $('#fSD').value=b?b.start.slice(0,10):(o.sd||baseDay);
+  $('#fST').value=b?b.start.slice(11):(o.st||pad(h)+':00');
+  $('#fED').value=b?b.end.slice(0,10):(o.ed||baseDay);
+  $('#fET').value=b?b.end.slice(11):(o.et||pad(Math.min(h+2,22))+':00');
+  $('#bkTitle').textContent=b?'예약 수정':'차량 예약'; $('#bkSave').textContent=b?'수정 저장':'예약 저장';
+  closeOv();openOv('#bkOv');renderCarPick();checkConflict();
+  setTimeout(()=>{if(!$('#fDriver').value)$('#fDriver').focus()},50);
+}
+function formRange(){return {start:$('#fSD').value+'T'+$('#fST').value,end:$('#fED').value+'T'+$('#fET').value}}
+function renderCarPick(){
+  const r=formRange(), valid=r.start.length===16&&r.end.length===16&&r.start<r.end;
+  $('#carPick').innerHTML=cars.map(c=>{const taken=valid&&conflictsFor(c.id,r.start,r.end,editingId).length>0;
+    return `<button type="button" data-car="${esc(c.id)}" aria-pressed="${pickCar===c.id}" class="${taken?'taken':''}"><span class="dot" style="background:${carColor(c)}"></span>${esc(carName(c.id))}</button>`}).join('')||'<span class="hint">차량 탭에서 먼저 차량을 추가해 주세요.</span>';
+  $$('#carPick button').forEach(b=>b.onclick=()=>{pickCar=b.dataset.car;renderCarPick();checkConflict()});
+}
+function checkConflict(){
+  const box=$('#conflictBox'), r=formRange(), save=$('#bkSave');
+  renderCarPick();
+  if($('#fSD').value&&$('#fED').value<$('#fSD').value){$('#fED').value=$('#fSD').value;return checkConflict()}
+  if(r.start.length<16||r.end.length<16){box.className='check bad';box.textContent='날짜와 시간을 모두 입력해 주세요.';save.disabled=true;return false}
+  if(r.start>=r.end){box.className='check bad';box.textContent='반납 시간이 출발 시간보다 늦어야 합니다.';save.disabled=true;return false}
+  const free=cars.filter(c=>!conflictsFor(c.id,r.start,r.end,editingId).length).map(c=>carName(c.id));
+  if(!pickCar){box.className='check bad';box.textContent='차량을 골라 주세요. 이 시간에 비어있는 차: '+(free.join(', ')||'없음');save.disabled=true;return false}
+  const cf=conflictsFor(pickCar,r.start,r.end,editingId);
+  if(cf.length){box.className='check bad';
+    box.innerHTML='겹치는 예약이 있습니다: '+cf.map(b=>`<b>${esc(b.driver)}</b> ${esc(fmtShort(b.start.slice(0,10))+' '+range(b))}`).join(', ')+'<br>이 시간에 비어있는 차: '+(esc(free.join(', '))||'없음');
+    save.disabled=true;return false}
+  box.className='check ok';box.textContent=carName(pickCar)+' 사용 가능합니다. 겹치는 예약이 없습니다.';save.disabled=false;return true;
+}
+['#fSD','#fST','#fED','#fET'].forEach(s=>$(s).addEventListener('input',checkConflict));
+$('#fSD').addEventListener('change',()=>{if(!editingId||$('#fED').value<$('#fSD').value)$('#fED').value=$('#fSD').value;checkConflict()});
+$('#bkForm').addEventListener('submit',async e=>{
+  e.preventDefault(); if(!checkConflict())return;
+  const r=formRange(), save=$('#bkSave');
+  const data={carId:pickCar,driver:$('#fDriver').value.trim(),start:r.start,end:r.end,from:editingId?(bookings.find(x=>x.id===editingId)||{}).from||'':'',to:'',dest:'',purpose:''};
+  if(!data.driver){toast('운전자 이름을 입력해 주세요');$('#fDriver').focus();return}
+  busy(save,true);
+  try{
+    const res=await api('saveBooking',data,editingId);
+    if(!res.ok){if(res.conflict){const c=res.conflict[0];toast('방금 '+c.driver+' 님이 이 시간에 예약했습니다. 다른 시간이나 차를 골라 주세요');await refresh();checkConflict()}else toast(res.message||'저장하지 못했습니다');return}
+    ls.set('me',data.driver); toast(editingId?'수정했습니다':'예약했습니다');
+    day=r.start.slice(0,10); await refresh(); openDetail(res.id);
+  }catch(err){toast('저장하지 못했습니다: '+errMsg(err))}
+  finally{busy(save,false)}
+});
+function openDetail(id){
+  const b=bookings.find(x=>x.id===id); if(!b)return; detailId=id;
+  const c=carById(b.carId)||{};
+  $('#dtTitle').innerHTML=`${esc(carName(b.carId))} <span class="plate">${esc(c.plate||'')}</span>`;
+  const done=b.status==='반납';
+  $('#dtKv').innerHTML=`<dt>운전자</dt><dd>${esc(b.driver)}</dd><dt>시간</dt><dd>${esc(fmtShort(b.start.slice(0,10)))} ${esc(range(b))}</dd>${placeOf(b)?`<dt>목적지</dt><dd>${esc(placeOf(b))}</dd>`:''}<dt>상태</dt><dd>${done?'반납 완료'+(b.km2!=null&&b.km1!=null?' · 운행 '+comma(b.km2-b.km1)+'km':''):b.status==='운행중'?'운행중 (사무실 복귀 입력 전)'+(b.km2!=null&&b.km1!=null?' · 지금까지 '+comma(b.km2-b.km1)+'km':''):'예약'}</dd>`;
+  $('#dtMsg').textContent=kakaoMsg(b);
+  $('#retDone').hidden=!done; $('#dtEdit').hidden=done||b.status==='운행중'; $('#dtReturn').hidden=done;
+  $('#dtReturn').textContent=b.status==='운행중'?'이어서 입력 (복귀 포함)':'운행 기록 입력';
+  closeOv();openOv('#dtOv');
+}
+$('#dtCopy').onclick=()=>copy($('#dtMsg').textContent);
+$('#dtEdit').onclick=()=>openForm({id:detailId});
+$('#dtDel').onclick=async()=>{
+  const btn=$('#dtDel');
+  if(btn.dataset.armed!=='1'){btn.dataset.armed='1';btn.textContent='한 번 더 누르면 취소됩니다';return}
+  btn.disabled=true;
+  try{await api('deleteBooking',detailId);toast('예약을 취소했습니다');closeOv();await refresh()}
+  catch(err){toast('취소하지 못했습니다: '+errMsg(err))}finally{btn.disabled=false}
+};
+$('#dtReturn').onclick=()=>{const b=bookings.find(x=>x.id===detailId);if(b)openEntry('trip',null,b)};
+
+/* ---------- 운행일지 ---------- */
+function carOptions(sel,withAll){const v=sel.value;sel.innerHTML=(withAll?'<option value="">전체 차량</option>':'')+cars.map(c=>`<option value="${esc(c.id)}">${esc(carName(c.id))} (${esc(c.plate)})</option>`).join('');if(v)sel.value=v}
+async function loadLog(){
+  carOptions($('#logCar'),true); if(!$('#logMonth').value)$('#logMonth').value=todayStr().slice(0,7);
+  $('#logBody').innerHTML='<tr><td colspan="9" style="text-align:center;color:var(--muted);padding:20px">불러오는 중…</td></tr>';
+  try{const d=await api('getLog',$('#logMonth').value);logTrips=d.trips;logFuel=d.fuel}
+  catch(err){toast('운행일지를 불러오지 못했습니다: '+errMsg(err));logTrips=[];logFuel=[]}
+  renderLog();
+}
+const srcTag=s=>s==='엑셀'?'<span class="kind">엑셀</span>':'';
+/* 운행거리: km 출발이 비어 있으면 같은 차의 바로 앞 기록(출발·도착 km)부터 이어서 계산 */
+function calcDistances(rows){
+  const out={}, last={};
+  rows.forEach(b=>{
+    const k1=b.km1>0?b.km1:null, k2=b.km2>0?b.km2:null;
+    if(k1!=null) last[b.carId]=k1;
+    if(k2!=null){const base=k1!=null?k1:last[b.carId];
+      if(base!=null&&k2>=base&&k2-base<3000) out[b.id]={d:k2-base,joined:k1==null};
+      last[b.carId]=k2;}
+  });
+  return out;
+}
+function tripRows(){const c=$('#logCar').value;return logTrips.filter(t=>!c||t.carId===c).sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:0)}
+function fuelRows(){const c=$('#logCar').value;return logFuel.filter(f=>!c||f.carId===c).sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:0)}
+function renderLog(){
+  const rows=tripRows(), multi=!$('#logCar').value, dists=calcDistances(rows);
+  $('#logBody').innerHTML=rows.length?rows.map(b=>{const c=carById(b.carId)||{};
+    const ds=dists[b.id], dist=ds?(ds.joined?`<span title="km 출발이 빈 구간을 앞 기록부터 이어서 계산">${comma(ds.d)}<sup>합</sup></span>`:comma(ds.d)):'';
+    return `<tr class="click" data-id="${esc(b.id)}"><td>${fmtXl(b.date)}${multi?' <span class="plate">'+esc(carName(b.carId))+'</span>':''}</td><td>${esc(b.driver)}</td><td>${esc(b.dest)}</td><td>${esc(b.purpose)}</td><td>${esc(b.from)}</td><td>${esc(b.to)}</td><td class="n">${comma(b.km1)}</td><td class="n">${comma(b.km2)}</td><td class="n">${dist}</td></tr>`}).join('')
+    :'<tr><td colspan="9" style="text-align:center;color:var(--muted);padding:20px">이 달에는 운행 기록이 없습니다.</td></tr>';
+  $$('#logBody tr[data-id]').forEach(tr=>tr.onclick=()=>{const r=logTrips.find(x=>x.id===tr.dataset.id);if(r)openEntry('trip',r)});
+  const km=Object.values(dists).reduce((s,x)=>s+x.d,0);
+  const pending=bookings.filter(b=>b.status!=='반납'&&b.start.slice(0,7)===$('#logMonth').value&&b.end<=nowKey()&&(!$('#logCar').value||b.carId===$('#logCar').value)).length;
+  $('#logStats').innerHTML=`<span>운행 <b>${rows.length}</b>건</span><span>운행거리 <b>${comma(km)}</b> km</span>${pending?`<span>반납 처리 안 된 예약 <b>${pending}</b>건</span>`:''}`;
+  renderFuel();
+}
+function renderFuel(){
+  const rows=fuelRows();
+  $('#fuelBody').innerHTML=rows.length?rows.map(f=>{const c=carById(f.carId)||{};
+    const unit=(f.fuelL&&f.fuelW)?comma(Math.round(f.fuelW/f.fuelL)):'';
+    return `<tr class="click" data-id="${esc(f.id)}"><td>${fmtXl(f.date)}</td><td><span class="dot" style="display:inline-block;background:${carColor(c)}"></span> ${esc(carName(f.carId))}</td><td class="n">${f.fuelL??''}</td><td class="n">${comma(f.fuelW)}</td><td class="n">${unit}</td><td>${f.src==='엑셀'?'<span class="kind">엑셀</span>':esc(f.src)}</td></tr>`}).join('')
+    :'<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:20px">이 달에는 주유 기록이 없습니다.</td></tr>';
+  $$('#fuelBody tr[data-id]').forEach(tr=>tr.onclick=()=>{const r=logFuel.find(x=>x.id===tr.dataset.id);if(r)openEntry('fuel',r)});
+  const L=rows.reduce((s,f)=>s+(f.fuelL||0),0), W=rows.reduce((s,f)=>s+(f.fuelW||0),0);
+  const both=rows.filter(f=>f.fuelL&&f.fuelW), avg=both.length?Math.round(both.reduce((s,f)=>s+f.fuelW,0)/both.reduce((s,f)=>s+f.fuelL,0)):null;
+  $('#fuelStats').innerHTML=`<span>주유 <b>${rows.length}</b>회</span><span>주유량 <b>${comma(Math.round(L*10)/10)}</b> ℓ</span><span>금액 <b>${comma(W)}</b> 원</span>${avg?`<span>평균 단가 <b>${comma(avg)}</b> 원/ℓ</span>`:''}`;
+}
+$('#logCar').onchange=renderLog; $('#logMonth').onchange=loadLog;
+$('#copyLog').onclick=()=>{const rows=tripRows();if(!rows.length){toast('복사할 운행 기록이 없습니다');return}
+  copy(rows.map(b=>[fmtXl(b.date),b.driver,b.dest,b.purpose,b.from,b.to,b.km1??'',b.km2??''].join('\t')).join('\n'))};
+$('#copyFuel').onclick=()=>{const rows=fuelRows();if(!rows.length){toast('복사할 주유 기록이 없습니다');return}
+  copy(rows.map(f=>[fmtXl(f.date),f.carId,f.fuelL??'',f.fuelW??''].join('\t')).join('\n'))};
+
+/* ---------- 주행·주유 입력 ---------- */
+function setKmHint(){const c=carById($('#eCar').value);$('#eLastKm').textContent=(c&&c.lastKm!=null?'이 차 마지막 기록: '+comma(c.lastKm)+' km'+(c.lastKmDate?' ('+fmtShort(c.lastKmDate)+' 운행일지)':''):'이 차는 아직 km 기록이 없습니다')+(carOut(c)?' · 아직 사무실 복귀 전 (마지막 도착: '+c.lastTo+')':'')}
+let legs=[], entryBooking=null;
+function legsFromDom(){$$('#eLegs .leg').forEach((el,i)=>{const L=legs[i]||(legs[i]={});el.querySelectorAll('[data-k]').forEach(inp=>L[inp.dataset.k]=inp.value)})}
+function geoHtml(L,i){
+  const st=L._geo||'';
+  let s=`<button type="button" class="btn" data-locate="${i}">📍 지금 위치로 채우기</button>`;
+  if(st==='busy')s+='<span>위치 찾는 중…</span>';
+  else if(st&&st.err)s+=`<span>${esc(st.err)}</span>`;
+  else if(st){s+=`<span class="ok">📍 ${esc(st.office?'사무실 (반경 안)':st.area||'')}</span>`;
+    if(st.sites&&st.sites.length)s+='<span>근처에서 전에 간 곳:</span>'+st.sites.map(n=>`<button type="button" class="chip" data-site="${i}" data-name="${esc(n)}">${esc(n)}</button>`).join('');}
+  return s;
+}
+function bindGeo(){
+  $$('#eLegs [data-locate]').forEach(b=>b.onclick=()=>locateLeg(+b.dataset.locate,true));
+  $$('#eLegs [data-site]').forEach(b=>b.onclick=()=>{legsFromDom();legs[+b.dataset.site].dest=b.dataset.name;renderLegs()});
+}
+async function locateLeg(i,force){
+  legsFromDom();const L=legs[i];if(!L)return;
+  L._geo='busy';renderLegs();
+  try{
+    const p=await getPos(), g=await api('reverseGeo',p.lat,p.lng);
+    legsFromDom();const M=legs[i];if(!M)return;
+    M.lat=p.lat;M.lng=p.lng;M._geo=g;
+    if(g.office){M.to='사무실';if(force||!M.dest)M.dest='사무실';if(force||!M.purpose)M.purpose='복귀';}
+    else{if(force||!M.to)M.to=g.area||M.to;if(!M.dest&&g.sites&&g.sites.length)M.dest=g.sites[0];}
+    renderLegs();calcDist();
+    const k=$$('#eLegs .leg')[i];if(k){const f=k.querySelector('[data-k=km2]');if(f&&!f.value)f.focus()}
+  }catch(e){legsFromDom();if(legs[i])legs[i]._geo={err:geoErr(e)};renderLegs()}
+}
+function renderLegs(){
+  const single=!!entryEdit;
+  $('#eLegs').innerHTML=legs.map((L,i)=>{const prev=i===0?($('#eFrom').value||'사무실'):(legs[i-1].to||legs[i-1].dest||(i)+'번째 도착지');
+    return `<div class="leg"><div class="leg-h"><b>${single?'도착':(i+1)+'번째 도착'}</b><span class="hint">${esc(prev)}에서 출발</span>${legs.length>1?`<button type="button" class="x" data-del="${i}" aria-label="이 구간 삭제">×</button>`:''}</div>
+      <div class="grid2"><label class="f">도착 지역<input data-k="to" list="placeList" value="${esc(L.to||'')}" placeholder="예: 오산"></label>
+      <label class="f">도착 km<input data-k="km2" inputmode="numeric" value="${esc(L.km2??'')}" placeholder="${i===legs.length-1?'필수':'모르면 비워도 됨'}"></label>
+      <label class="f full">행선지 (현장·거래처)<input data-k="dest" value="${esc(L.dest||'')}" placeholder="예: 호반건설 오산 세교"></label>
+      <label class="f full">용무<input data-k="purpose" list="purposeList" value="${esc(L.purpose||'')}" placeholder="예: 하자보수"></label></div>
+      ${IN_GAS?'':`<div class="geo" data-geo="${i}">${geoHtml(L,i)}</div>`}</div>`}).join('');
+  $('#eLegAdd').hidden=single||entryKind!=='trip';
+  bindGeo();
+  $$('#eLegs [data-del]').forEach(b=>b.onclick=()=>{legsFromDom();legs.splice(+b.dataset.del,1);renderLegs();calcDist()});
+  $$('#eLegs input').forEach(inp=>inp.addEventListener('input',()=>{legsFromDom();calcDist();if(inp.dataset.k==='to')$$('#eLegs .leg-h .hint').forEach((el,i)=>{if(i>0)el.textContent=(legs[i-1].to||i+'번째 도착지')+'에서 출발'})}));
+}
+$('#eAddLeg').onclick=()=>{legsFromDom();legs.push({});renderLegs();const ins=$$('#eLegs .leg');ins[ins.length-1].querySelector('[data-k=to]').focus()};
+$('#eAddBack').onclick=()=>{legsFromDom();const lt=legs[legs.length-1];const back={to:'사무실',dest:'사무실',purpose:'복귀'};if(lt&&!lt.to&&!lt.dest&&!lt.purpose&&!lt.km2)legs[legs.length-1]=back;else legs.push(back);renderLegs();const ins=$$('#eLegs .leg');ins[ins.length-1].querySelector('[data-k=km2]').focus()};
+$('#eFrom').addEventListener('input',()=>{const el=$('#eLegs .leg-h .hint');if(el)el.textContent=($('#eFrom').value||'사무실')+'에서 출발'});
+function calcDist(){const el=$('#eDist');const a=num($('#eKm1').value);
+  let prev=a,bad=false,last=null;legs.forEach(L=>{const k=num(L.km2);if(k!=null){if(prev!=null&&k<prev)bad=true;prev=k;last=k}});
+  if(bad){el.textContent='도착 km가 앞 구간보다 작은 곳이 있습니다';el.style.color='var(--busy)';return}
+  el.style.color='';el.textContent=(a!=null&&last!=null)?'총 운행거리 '+comma(last-a)+' km'+(legs.length>1?' · '+legs.length+'구간':''):''}
+function openEntry(kind,row,booking,preCar){
+  entryKind=kind; entryEdit=row?row.id:null; entryBooking=booking||null;
+  closeOv(); openOv('#enOv');
+  $$('#enOv .trip-only').forEach(el=>el.hidden=kind!=='trip');
+  $$('#enOv .fuel-only').forEach(el=>el.hidden=kind!=='fuel');
+  $('#eFuelMore').hidden=kind!=='trip'||!!row;
+  $('#enTitle').textContent=booking?'운행 기록 입력':(kind==='trip'?'주행':'주유')+(row?' 기록 수정':' 입력');
+  $('#enHint').textContent=booking?'예약한 운행을 운행일지에 기록합니다. 들른 순서대로 넣고, 사무실에 돌아왔으면 마지막에 ‘+ 사무실 복귀’를 넣어야 반납 완료가 됩니다. 중간에 먼저 입력해 두고 나중에 이어서 넣어도 됩니다.'
+    :row?(row.src==='엑셀'?'기존 엑셀에서 옮겨 온 기록입니다. 고치면 시트에도 바로 반영됩니다.':'운행일지 한 줄(한 구간)을 고칩니다.')
+    :(kind==='trip'?'예약 없이 바로 쓴 운행도 여기서 기록하면 됩니다. 들른 순서대로 넣고, 사무실에 돌아왔으면 마지막에 ‘+ 사무실 복귀’를 넣어 주세요. 중간에 먼저 입력해 두면 다음 입력 때 출발지가 마지막 도착지로 자동으로 채워집니다.':'운행과 따로 주유만 했을 때 기록합니다.');
+  carOptions($('#eCar')); $('#eCar').disabled=!!booking;
+  const r=row||{};
+  $('#eCar').value=booking?booking.carId:(r.carId||preCar||ls.get('lastCar')||(cars[0]&&cars[0].id)||'');
+  $('#eDriver').value=booking?booking.driver:(r.driver??(ls.get('me')||''));
+  $('#eDate').value=booking?booking.start.slice(0,10):(r.date||todayStr());
+  const c=carById($('#eCar').value);
+  $('#eFrom').value=row?(r.from??''):defaultFrom(c,booking);
+  $('#eKm1').value=row?(r.km1??''):(c&&c.lastKm!=null?c.lastKm:'');
+  legs=row?[{to:r.to||'',dest:r.dest||'',purpose:r.purpose||'',km2:r.km2??''}]
+    :booking?[{to:booking.to||'',dest:booking.dest||'',purpose:booking.purpose||''}]:[{}];
+  $('#eFuelL').value='';$('#eFuelW').value='';$('#eFuelMore').open=false;
+  $('#eFuelL2').value=kind==='fuel'?(r.fuelL??''):''; $('#eFuelW2').value=kind==='fuel'?(r.fuelW??''):'';
+  $('#enDel').hidden=!row; setKmHint(); if(kind==='trip')renderLegs(); calcDist();
+  if(kind==='trip'&&!row&&!IN_GAS)locateLeg(0,false);
+  setTimeout(()=>{const f=kind==='trip'?$('#eLegs [data-k='+(row?'km2':'to')+']'):$('#eFuelL2');if(f)f.focus()},60);
+}
+$('#tripBtn').onclick=()=>openEntry('trip');
+$('#fuelBtn').onclick=()=>openEntry('fuel');
+function defaultFrom(c,booking){if(carOut(c))return c.lastTo;return (booking&&booking.from)||'사무실'}
+$('#eCar').onchange=()=>{const c=carById($('#eCar').value);setKmHint();if(!entryEdit&&entryKind==='trip'){$('#eKm1').value=c&&c.lastKm!=null?c.lastKm:'';$('#eFrom').value=defaultFrom(c,entryBooking);renderLegs();calcDist()}};
+$('#eKm1').addEventListener('input',calcDist);
+$('#enForm').addEventListener('submit',async e=>{
+  e.preventDefault();
+  const base={id:entryEdit,carId:$('#eCar').value,driver:$('#eDriver').value.trim(),date:$('#eDate').value};
+  if(!base.carId||!base.date||(entryKind==='trip'&&!entryEdit&&!base.driver)){toast(entryKind==='trip'?'차량·운전자·날짜를 입력해 주세요':'차량과 날짜를 입력해 주세요');return}
+  let fn,data;
+  if(entryKind==='trip'){
+    legsFromDom();
+    const L=legs.map(x=>({to:(x.to||'').trim(),dest:(x.dest||'').trim(),purpose:(x.purpose||'').trim(),km2:num(x.km2),lat:x.lat??null,lng:x.lng??null}));
+    const km1=num($('#eKm1').value), lastKm=L[L.length-1].km2;
+    if(!entryEdit&&(km1==null||lastKm==null)){toast('출발 km와 마지막 도착 km를 입력해 주세요');return}
+    if(L.some(x=>!x.to&&!x.dest)){toast('도착 지역이나 행선지가 빈 구간이 있습니다');return}
+    let prev=km1;for(const x of L){if(x.km2!=null){if(prev!=null&&x.km2<prev){toast('도착 km가 앞 구간보다 작은 곳이 있습니다');return}prev=x.km2}}
+    fn='saveTrip';data={...base,bookingId:entryBooking?entryBooking.id:'',from:$('#eFrom').value.trim()||'사무실',km1,legs:L,
+      fuelL:num($('#eFuelL').value),fuelW:num($('#eFuelW').value)};
+  }else{
+    fn='saveFuel';data={id:base.id,carId:base.carId,date:base.date,fuelL:num($('#eFuelL2').value),fuelW:num($('#eFuelW2').value)};
+    if(data.fuelL==null&&data.fuelW==null){toast('주유량이나 금액을 입력해 주세요');return}
+  }
+  const btn=$('#enSave');busy(btn,true);
+  try{
+    const res=await api(fn,data);
+    if(data.driver){ls.set('me',data.driver)} ls.set('lastCar',data.carId);
+    if(entryKind==='trip'){const last=data.legs[data.legs.length-1].km2;const back=res&&res.back;toast((back?'사무실 복귀까지 기록했습니다':'기록했습니다 · 아직 사무실 복귀 전입니다')+(data.km1!=null&&last!=null?' · '+comma(last-data.km1)+'km':''))}
+    else toast('주유를 기록했습니다');
+    closeOv(); if(!$('#pane-log').hidden){$('#logMonth').value=data.date.slice(0,7);loadLog()} refresh();
+  }catch(err){toast('저장하지 못했습니다: '+errMsg(err))}finally{busy(btn,false)}
+});
+$('#enDel').onclick=async()=>{const b=$('#enDel');if(b.dataset.armed!=='1'){b.dataset.armed='1';b.textContent='한 번 더 누르면 삭제';return}
+  b.disabled=true;
+  try{await api('deleteRow',entryKind==='trip'?'trips':'fuel',entryEdit);toast('삭제했습니다');closeOv();loadLog()}catch(e){toast('삭제하지 못했습니다: '+errMsg(e))}finally{b.disabled=false}};
+
+/* ---------- 정비이력 ---------- */
+const isOil=item=>/엔진오일/.test(item||'');
+function addMonths(d,n){const x=new Date(d+'T00:00');x.setMonth(x.getMonth()+n);return dstr(x)}
+function oilStatus(c){
+  const recs=maint.filter(m=>m.carId===c.id&&isOil(m.item)).sort((a,b)=>a.date<b.date?1:a.date>b.date?-1:(b.km||0)-(a.km||0));
+  const last=recs[0]; if(!last)return {state:'none'};
+  const ivK=c.oilKm||10000, ivM=c.oilMonths||12, cur=c.lastKm!=null?c.lastKm:last.km;
+  const used=Math.max(0,cur-(last.km||0)), left=ivK-used, nextDate=addMonths(last.date,ivM);
+  const daysLeft=Math.round((new Date(nextDate+'T00:00')-new Date(todayStr()+'T00:00'))/864e5);
+  const state=(left<=0||daysLeft<=0)?'over':(left<=1000||daysLeft<=30)?'due':'ok';
+  return {state,last,used,left,ivK,ivM,nextKm:(last.km||0)+ivK,nextDate,daysLeft,pct:Math.min(100,used/ivK*100)};
+}
+function renderMaint(){
+  const g=$('#oilGrid');
+  if(!cars.length){g.innerHTML='<div class="empty" style="grid-column:1/-1">'+(ready?'차량이 없습니다.':'불러오는 중…')+'</div>'}
+  else g.innerHTML=cars.map(c=>{const o=oilStatus(c);
+    const pill=o.state==='over'?'<span class="pill busy">교환 필요</span>':o.state==='due'?'<span class="pill due">교환 임박</span>':o.state==='ok'?'<span class="pill free">정상</span>':'<span class="pill due">기록 없음</span>';
+    const body=o.state==='none'?`<div class="sub">엔진오일 교환 기록이 없습니다. 마지막으로 간 날짜와 km를 ‘교환 기록’으로 넣어 주세요.</div><div class="sub">현재 ${c.lastKm!=null?comma(c.lastKm)+' km':'km 기록 없음'}</div>`
+      :`<div><span class="big">${o.left>0?comma(o.left)+' km 남음':comma(-o.left)+' km 초과'}</span></div>
+        <div class="bar"><i class="${o.state==='ok'?'':o.state}" style="width:${o.pct}%"></i></div>
+        <div class="sub">마지막 교환 ${o.last.date.replace(/-/g,'.')} · ${comma(o.last.km)} km<br>교환 후 ${comma(o.used)} km 주행 · 다음 ${comma(o.nextKm)} km 또는 ${o.nextDate.replace(/-/g,'.')}${o.daysLeft<=0?' (기한 지남)':' ('+o.daysLeft+'일 남음)'}</div>`;
+    return `<div class="oil" data-car="${esc(c.id)}"><div class="row1"><span class="name" style="font-weight:700;display:flex;gap:7px;align-items:center"><span class="dot" style="background:${carColor(c)}"></span>${esc(carName(c.id))}</span>${pill}</div>${body}
+      <div class="ivl">주기 <input data-k="oilKm" inputmode="numeric" value="${c.oilKm||10000}" aria-label="교환 주기 km">km · <input data-k="oilMonths" inputmode="numeric" value="${c.oilMonths||12}" style="width:3.5em" aria-label="교환 주기 개월">개월 <button class="btn small" data-act="ivl">저장</button><button class="btn small" data-act="add">교환 기록</button></div></div>`}).join('');
+  $$('#oilGrid .oil').forEach(card=>{const id=card.dataset.car;
+    card.querySelector('[data-act=ivl]').onclick=async()=>{const k=num(card.querySelector('[data-k=oilKm]').value),m=num(card.querySelector('[data-k=oilMonths]').value);
+      if(!k||!m){toast('주기를 숫자로 입력해 주세요');return}
+      try{await api('saveCar',{id,oilKm:k,oilMonths:m});toast('교환 주기를 저장했습니다');refresh()}catch(e){toast('저장하지 못했습니다: '+errMsg(e))}};
+    card.querySelector('[data-act=add]').onclick=()=>openMaint(null,id)});
+  carOptions($('#mtCar'),true);
+  const rows=filteredMaint();
+  $('#mtBody').innerHTML=rows.length?rows.map(m=>{const c=carById(m.carId)||{};
+    return `<tr class="click" data-id="${esc(m.id)}"><td>${esc(m.date.replace(/-/g,'.'))}</td><td><span class="dot" style="display:inline-block;background:${carColor(c)}"></span> ${esc(carName(m.carId))}</td><td>${esc(m.item)}${isOil(m.item)?'<span class="kind">오일</span>':''}</td><td class="n">${comma(m.km)}</td><td>${esc(m.shop)}</td><td class="n">${comma(m.cost)}</td><td>${esc(m.by)}</td><td style="white-space:normal">${esc(m.memo)}</td></tr>`}).join('')
+    :'<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:20px">정비 기록이 없습니다. ‘+ 정비 기록’으로 첫 기록을 넣어 주세요.</td></tr>';
+  $$('#mtBody tr[data-id]').forEach(tr=>tr.onclick=()=>openMaint(maint.find(m=>m.id===tr.dataset.id)));
+}
+function filteredMaint(){const c=$('#mtCar').value,k=$('#mtKind').value;
+  return maint.filter(m=>(!c||m.carId===c)&&(!k||isOil(m.item))).sort((a,b)=>a.date<b.date?1:a.date>b.date?-1:(b.km||0)-(a.km||0))}
+$('#mtCar').onchange=renderMaint; $('#mtKind').onchange=renderMaint;
+$('#mtCopy').onclick=()=>{const rows=filteredMaint();if(!rows.length){toast('복사할 기록이 없습니다');return}
+  copy(rows.map(m=>[m.date,m.carId,m.item,m.km??'',m.shop||'',m.cost??'',m.by||'',m.memo||''].join('\t')).join('\n'))};
+const ITEMS=[...document.querySelectorAll('#mItem option')].map(o=>o.value);
+$('#mItem').onchange=()=>{$('#mEtcWrap').hidden=$('#mItem').value!=='기타'};
+function openMaint(m,carId){
+  maintEdit=m?m.id:null; closeOv(); openOv('#mtOv');
+  carOptions($('#mCar')); const r=m||{};
+  $('#mCar').value=r.carId||carId||(cars[0]&&cars[0].id)||'';
+  $('#mDate').value=r.date||todayStr();
+  const known=ITEMS.includes(r.item); $('#mItem').value=r.item?(known?r.item:'기타'):'엔진오일+오일필터 교환';
+  $('#mEtc').value=r.item&&!known?r.item:''; $('#mEtcWrap').hidden=$('#mItem').value!=='기타';
+  const c=carById($('#mCar').value);
+  $('#mKm').value=r.km??(c&&c.lastKm!=null?c.lastKm:'');
+  $('#mCost').value=r.cost??''; $('#mShop').value=r.shop||''; $('#mBy').value=r.by||ls.get('me')||''; $('#mMemo').value=r.memo||'';
+  $('#mtTitle').textContent=m?'정비 기록 수정':'정비 기록';$('#mtDel').hidden=!m;
+}
+$('#mCar').onchange=()=>{if(!maintEdit){const c=carById($('#mCar').value);$('#mKm').value=c&&c.lastKm!=null?c.lastKm:''}};
+$('#mtAddBtn').onclick=()=>openMaint();
+$('#mtForm').addEventListener('submit',async e=>{e.preventDefault();
+  const item=$('#mItem').value==='기타'?($('#mEtc').value.trim()||'기타'):$('#mItem').value;
+  const data={id:maintEdit,carId:$('#mCar').value,date:$('#mDate').value,item,km:num($('#mKm').value),cost:num($('#mCost').value),shop:$('#mShop').value.trim(),by:$('#mBy').value.trim(),memo:$('#mMemo').value.trim()};
+  if(!data.carId||!data.date||data.km==null){toast('차량·일자·주행거리를 입력해 주세요');return}
+  const btn=$('#mtSave');busy(btn,true);
+  try{await api('saveMaint',data);toast('정비 기록을 저장했습니다');closeOv();await refresh()}
+  catch(err){toast('저장하지 못했습니다: '+errMsg(err))}finally{busy(btn,false)}});
+$('#mtDel').onclick=async()=>{const b=$('#mtDel');if(b.dataset.armed!=='1'){b.dataset.armed='1';b.textContent='한 번 더 누르면 삭제';return}
+  b.disabled=true;
+  try{await api('deleteRow','maint',maintEdit);toast('삭제했습니다');closeOv();await refresh()}catch(e){toast('삭제하지 못했습니다: '+errMsg(e))}finally{b.disabled=false}};
+
+/* ---------- 차량 ---------- */
+function renderCarsEdit(){
+  renderOfficeState();
+  $('#carsEdit').innerHTML=cars.map(c=>`<div class="carrow" data-id="${esc(c.id)}"><span class="dot" style="background:${carColor(c)}"></span><input value="${esc(c.id)}" aria-label="차종" readonly><input data-k="plate" value="${esc(c.plate)}" aria-label="차량번호"><input data-k="lastKm" class="km" inputmode="numeric" value="${c.lastKm??''}" aria-label="현재 km" placeholder="현재 km"><div class="acts"><button class="btn small" data-act="save">저장</button></div></div>`).join('')||'<div class="empty">아직 차량이 없습니다. 아래에서 추가해 주세요.</div>';
+  $$('#carsEdit .carrow').forEach(row=>{const id=row.dataset.id;
+    row.querySelector('[data-act=save]').onclick=async()=>{const g=k=>row.querySelector(`[data-k=${k}]`).value.trim();
+      try{await api('saveCar',{id,plate:g('plate'),lastKm:num(g('lastKm'))});toast('저장했습니다');refresh()}catch(e){toast('저장하지 못했습니다: '+errMsg(e))}};
+  });
+}
+function renderOfficeState(){const el=$('#officeState');if(!el)return;
+  el.textContent=IN_GAS?'위치 기능은 앱 주소(홈 화면 앱)로 열었을 때만 쓸 수 있습니다.':officeSet?'사무실 위치가 등록돼 있습니다. 사무실 반경 300m 안에서 주행 입력을 열면 ‘사무실 / 복귀’가 자동으로 채워집니다.':'아직 등록 전입니다. 사무실 주차장에서 아래 버튼을 한 번 눌러 주세요.'}
+$('#setOfficeBtn').onclick=async()=>{const b=$('#setOfficeBtn');
+  if(b.dataset.armed!=='1'){b.dataset.armed='1';b.textContent='지금 사무실에 있나요? 한 번 더 누르면 등록';return}
+  b.dataset.armed='';b.textContent='위치 찾는 중…';b.disabled=true;
+  try{const p=await getPos();await api('setOffice',p.lat,p.lng);officeSet=true;toast('사무실 위치를 등록했습니다');renderOfficeState()}
+  catch(e){toast(e.message&&['nogeo','denied','fail'].includes(e.message)?geoErr(e):'등록하지 못했습니다: '+errMsg(e))}
+  finally{b.disabled=false;b.textContent='지금 위치를 사무실로 등록'}};
+$('#ncAdd').onclick=async()=>{const name=$('#ncName').value.trim();if(!name){toast('차종을 입력해 주세요');return}
+  try{const r=await api('addCar',{name,plate:$('#ncPlate').value.trim(),lastKm:num($('#ncKm').value)});
+    if(!r.ok){toast(r.message);return}
+    $('#ncName').value=$('#ncPlate').value=$('#ncKm').value='';toast('추가했습니다');refresh()}catch(e){toast('추가하지 못했습니다: '+errMsg(e))}};
+
+/* ---------- 시작 ---------- */
+if(!IN_GAS){[['manifest','manifest.json'],['apple-touch-icon','icon-192.png'],['icon','icon-192.png']].forEach(([r,u])=>{const l=document.createElement('link');l.rel=r;l.href=u;document.head.appendChild(l)});
+  const m=document.createElement('meta');m.name='theme-color';m.content='#0E6B62';document.head.appendChild(m);
+  const a=document.createElement('meta');a.name='apple-mobile-web-app-capable';a.content='yes';document.head.appendChild(a);}
+renderAll();
+const startTab=ls.get('tab'); if(startTab&&startTab!=='board')showTab(startTab);
+refresh();
+setInterval(()=>{if(document.visibilityState==='visible'&&$('#bkOv').hidden&&$('#enOv').hidden&&$('#mtOv').hidden&&$('#dtOv').hidden)refresh();else{renderNow()}},60000);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')refresh()});
+})();
+</script>
+</body>
+</html>

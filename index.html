@@ -774,10 +774,12 @@ async function locateLeg(i,force){
     const p=await getPos(), g=await api('reverseGeo',p.lat,p.lng);
     legsFromDom();const M=legs[i];if(!M)return;
     M.lat=p.lat;M.lng=p.lng;M._geo=g;
-    if(g.office){M.to='사무실';if(force||!M.dest)M.dest='사무실';if(force||!M.purpose)M.purpose='복귀';}
+    if(g.office){M.to='사무실';if(force||!M.dest)M.dest='사무실';if(force||!M.purpose)M.purpose='복귀';
+      // 사무실에서 출발해 사무실에서 입력하는데 들른 곳이 없으면: 위에 현장 칸을 하나 만들어 줌
+      if(!force&&legs.length===1&&!entryEdit&&isOffice($('#eFrom').value||'사무실')){legs.unshift({});i=-1}}
     else{if(force||!M.to)M.to=g.area||M.to;if(!M.dest&&g.sites&&g.sites.length)M.dest=g.sites[0];}
     renderLegs();calcDist();
-    const k=$$('#eLegs .leg')[i];if(k){const f=k.querySelector('[data-k=km2]');if(f&&!f.value)f.focus()}
+    if(i<0){const f=$('#eLegs [data-k=to]');if(f)f.focus()}else{const k=$$('#eLegs .leg')[i];if(k){const f=k.querySelector('[data-k=km2]');if(f&&!f.value)f.focus()}}
   }catch(e){legsFromDom();if(legs[i])legs[i]._geo={err:geoErr(e)};renderLegs()}
 }
 function renderLegs(){
@@ -794,7 +796,7 @@ function renderLegs(){
   $$('#eLegs [data-del]').forEach(b=>b.onclick=()=>{legsFromDom();legs.splice(+b.dataset.del,1);renderLegs();calcDist()});
   $$('#eLegs input').forEach(inp=>inp.addEventListener('input',()=>{legsFromDom();calcDist();if(inp.dataset.k==='to')$$('#eLegs .leg-h .hint').forEach((el,i)=>{if(i>0)el.textContent=(legs[i-1].to||i+'번째 도착지')+'에서 출발'})}));
 }
-$('#eAddLeg').onclick=()=>{legsFromDom();legs.push({});renderLegs();const ins=$$('#eLegs .leg');ins[ins.length-1].querySelector('[data-k=to]').focus()};
+$('#eAddLeg').onclick=()=>{legsFromDom();const lt=legs[legs.length-1];const at=(lt&&isOffice(lt.to||lt.dest))?legs.length-1:legs.length;legs.splice(at,0,{});renderLegs();const ins=$$('#eLegs .leg');ins[at].querySelector('[data-k=to]').focus()};
 $('#eAddBack').onclick=()=>{legsFromDom();const lt=legs[legs.length-1];const back={to:'사무실',dest:'사무실',purpose:'복귀'};if(lt&&!lt.to&&!lt.dest&&!lt.purpose&&!lt.km2)legs[legs.length-1]=back;else legs.push(back);renderLegs();const ins=$$('#eLegs .leg');ins[ins.length-1].querySelector('[data-k=km2]').focus()};
 $('#eFrom').addEventListener('input',()=>{const el=$('#eLegs .leg-h .hint');if(el)el.textContent=($('#eFrom').value||'사무실')+'에서 출발'});
 function calcDist(){const el=$('#eDist');const a=num($('#eKm1').value);

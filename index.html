@@ -846,12 +846,16 @@ function missingTrips(){const me=ls.get('me')||'';if(!me)return[];const nk=nowKe
 function maybeCheckOffice(){if(IN_GAS||!officeSet||Date.now()-lastOfficeChk<300000||!myOutCars().length)return;lastOfficeChk=Date.now();
   getPos().then(p=>api('reverseGeo',p.lat,p.lng)).then(g=>{officeHere=!!(g&&g.office);renderAlerts()}).catch(()=>{})}
 function renderAlerts(){const el=$('#alerts');if(!el)return;const me=ls.get('me')||'';let h='';const out=myOutCars();
+  cars.filter(c=>me&&c.manager===me).forEach(c=>{const os=oilStatus(c);if(os.state!=='over'&&os.state!=='due')return;
+    const why=os.left<=0?`주기 ${comma(os.ivK)}km에서 ${comma(-os.left)}km 초과`:os.daysLeft<=0?`교환한 지 ${os.ivM}개월 지남`:os.left<=1000?`${comma(os.left)}km 남음`:`${os.daysLeft}일 남음`;
+    h+=`<div class="alert miss"><span class="t"><b>\u{1F527} 엔진오일 교환 ${os.state==='over'?'필요':'임박'}</b> · ${esc(carName(c.id))} (내 담당) — ${why} · 마지막 교환 ${esc(os.last.date)}</span><button class="btn small" data-oil="${esc(c.id)}">교환 기록</button></div>`});
   if(officeHere)out.forEach(c=>{h+=`<div class="alert office"><span class="t"><b>\u{1F3E2} 사무실 도착</b> · ${esc(carName(c.id))} — 마지막 km만 넣으면 복귀 처리됩니다</span><button class="btn small primary" data-back="${esc(c.id)}">복귀 입력</button></div>`});
   missingTrips().forEach(b=>{h+=`<div class="alert miss"><span class="t"><b>운행 기록 빠짐</b> · ${esc(fmtShort(b.start.slice(0,10)))} ${esc(carName(b.carId))} 예약 (${esc(range(b))})</span><button class="btn small" data-miss="${esc(b.id)}">입력</button><button class="btn small" data-nouse="${esc(b.id)}">안 탔음</button></div>`});
   const old={};(stops||[]).filter(x=>x.driver===me&&String(x.at).slice(0,10)<todayStr()).forEach(x=>{old[x.carId]=(old[x.carId]||0)+1});
   Object.keys(old).forEach(cid=>{if(officeHere&&out.some(c=>c.id===cid))return;h+=`<div class="alert miss"><span class="t"><b>마무리 안 된 운행</b> · ${esc(carName(cid))} 현장 ${old[cid]}곳 찍힘, 주행 입력 전</span><button class="btn small" data-back="${esc(cid)}">입력</button></div>`});
   el.innerHTML=h;el.hidden=!h;
   $$('#alerts [data-back]').forEach(b=>b.onclick=()=>{const cid=b.dataset.back,nk=nowKey();const bk=bookings.find(x=>x.carId===cid&&x.driver===me&&x.status!=='반납'&&x.start<=nk&&(x.status==='운행중'||x.end>addDays(todayStr(),-1)));openEntry('trip',null,bk||null,cid)});
+  $$('#alerts [data-oil]').forEach(b=>b.onclick=()=>openMaint(null,b.dataset.oil));
   $$('#alerts [data-miss]').forEach(b=>b.onclick=()=>{const bk=bookings.find(x=>x.id===b.dataset.miss);if(bk)openEntry('trip',null,bk)});
   $$('#alerts [data-nouse]').forEach(b=>b.onclick=async()=>{if(b.dataset.armed!=='1'){b.dataset.armed='1';b.textContent='예약 취소할까요? (한 번 더)';return}
     b.disabled=true;try{await api('deleteBooking',b.dataset.nouse);toast('안 쓴 예약을 지웠습니다');refresh()}catch(e){toast('지우지 못했습니다: '+errMsg(e));b.disabled=false}});
